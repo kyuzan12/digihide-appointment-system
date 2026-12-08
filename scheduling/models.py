@@ -179,3 +179,25 @@ class StatusLog(models.Model):
 
     class Meta:
         ordering = ["created_at", "id"]
+
+
+class AppointmentNote(models.Model):
+    """Messages about one appointment between the Provider and the Front Desk, or a patient's change request.
+    A 'request' needs the Front Desk's action and stays open until handled."""
+    appointment = models.ForeignKey(Appointment, on_delete=models.CASCADE, related_name="thread")
+    author = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    text = models.TextField()
+    is_request = models.BooleanField(default=False)
+    resolved = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at", "id"]
+
+    @property
+    def label(self):
+        return self.author.display_name if self.author else "Patient"
+
+    @property
+    def role_label(self):
+        return self.author.get_role_display() if self.author else "Patient"

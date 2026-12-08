@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="text-center">
+  <h1 class="page-title text-primary">Message sent</h1>
+  <p class="text-muted mt-2">Our staff will read it soon. Because you do not need an account, <strong>keep this code</strong>. You will use it to read our reply.</p>
+  <div class="copy-box my-3"><div class="small text-uppercase text-muted">Your message code</div>
+    <div class="display-6 code">{{ inq.code }}</div>
+    <button type="button" class="btn btn-outline-primary btn-sm mt-2" data-copy="{{ inq.code }}">Copy code</button></div>
+  <div class="d-flex gap-2 justify-content-center flex-wrap">
+    <a class="btn btn-primary" href="{% url 'help_thread' %}">Check for a reply</a>
+    <a class="btn btn-outline-secondary" href="{% url 'home' %}">Done</a>
+  </div>
+  {% if inq.contact and '@' in inq.contact %}<p class="small text-muted mt-3">We will also email our reply to {{ inq.contact }}.</p>{% endif %}
+</div>
+{% endblock %}

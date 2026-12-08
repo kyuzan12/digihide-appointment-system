@@ -35,5 +35,14 @@ class User(AbstractUser):
         return self.role == self.PROVIDER
 
     @property
+    def is_head_doctor(self):
+        profile = getattr(self, "provider_profile", None)
+        return bool(profile and profile.is_head)
+
+    @property
+    def can_view_reports(self):
+        return self.role in (self.FRONT_DESK, self.ADMIN) or self.is_head_doctor
+
+    @property
     def display_name(self):
         return self.get_full_name() or self.username

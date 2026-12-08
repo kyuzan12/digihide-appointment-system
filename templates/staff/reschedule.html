@@ -1,15 +1,15 @@
 {% extends "base_staff.html" %}
 {% block content %}
-<h1 class="h4">Reschedule {{ appt.reference }}</h1>
-<p class="text-muted">{{ appt.patient.full_name }} &middot; {{ appt.service.name }} &middot; now {{ appt.start|date:"M j, g:i A" }} with {{ appt.provider.name }}</p>
-<form method="post" class="col-md-6">{% csrf_token %}
-  <div class="mb-3"><label class="form-label">Doctor</label>
+<div class="page-head">{% url 'staff_appointment_detail' appt.pk as back_url %}{% include "partials/back.html" with url=back_url %}
+  <div><h1 class="page-title">Reschedule {{ appt.reference }}</h1><div class="page-sub">{{ appt.patient.full_name }} &middot; {{ appt.service.name }} &middot; now {{ appt.start|date:"M j, g:i A" }} with {{ appt.provider.name }}</div></div></div>
+<form method="post" class="panel" style="max-width:720px">{% csrf_token %}
+  <div class="mb-3"><label class="form-label fw-medium">Doctor<span class="req">*</span></label>
     <select class="form-select" name="provider" id="provider" hx-get="{% url 'staff_reschedule_slots' appt.pk %}" hx-trigger="change" hx-target="#slots" hx-include="#date">
       {% for p in providers %}<option value="{{ p.pk }}" {% if p.pk == appt.provider_id %}selected{% endif %}>{{ p.name }}</option>{% endfor %}</select></div>
-  <div class="mb-3"><label class="form-label">New date</label>
+  <div class="mb-3"><label class="form-label fw-medium">New date<span class="req">*</span></label>
     <input class="form-control js-date" id="date" name="date" autocomplete="off" data-min="{{ min_date }}" data-max="{{ max_date }}" data-no-weekends="1" placeholder="Click to choose a date" hx-get="{% url 'staff_reschedule_slots' appt.pk %}" hx-trigger="change" hx-target="#slots" hx-include="#provider"></div>
   <div id="slots" class="mb-3"><p class="text-muted">Choose a date to see available times.</p></div>
-  <div class="mb-3"><label class="form-label">Reason (optional)</label><input class="form-control" name="reason" maxlength="300"></div>
-  <button class="btn btn-primary">Reschedule</button> <a class="btn btn-outline-secondary" href="{% url 'staff_appointment_detail' appt.pk %}">Cancel</a>
+  <div class="mb-3"><label class="form-label fw-medium">Reason<span class="opt">(Optional)</span></label><input class="form-control" name="reason" maxlength="300"></div>
+  <button class="btn btn-primary">Reschedule</button>
 </form>
 {% endblock %}

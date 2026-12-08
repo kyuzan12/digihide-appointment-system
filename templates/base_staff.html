@@ -14,11 +14,13 @@
         <li><a class="nav-link {% if url == 'staff_availability' %}active{% endif %}" href="{% url 'staff_availability' %}">Doctor availability</a></li>
         <li><a class="nav-link {% if 'patients' in path %}active{% endif %}" href="{% url 'staff_patients' %}">Patients</a></li>
         <li><a class="nav-link {% if 'helpline' in path %}active{% endif %}" href="{% url 'staff_helpline' %}">Helpline</a></li>
+        <li><a class="nav-link {% if url == 'staff_reports' %}active{% endif %}" href="{% url 'staff_reports' %}">Reports</a></li>
       {% elif user.is_provider_role %}
         <li><a class="nav-link {% if 'appointments' in path %}active{% endif %}" href="{% url 'staff_appointments' %}">My appointments</a></li>
         <li><a class="nav-link {% if url == 'staff_calendar' %}active{% endif %}" href="{% url 'staff_calendar' %}">My calendar</a></li>
         <li><a class="nav-link {% if url == 'staff_availability' %}active{% endif %}" href="{% url 'staff_availability' %}">My availability</a></li>
         <li><a class="nav-link {% if 'patients' in path %}active{% endif %}" href="{% url 'staff_patients' %}">My patients</a></li>
+        {% if user.is_head_doctor %}<li><a class="nav-link {% if url == 'staff_reports' %}active{% endif %}" href="{% url 'staff_reports' %}">Reports</a></li>{% endif %}
       {% elif user.is_admin_role %}
         <li class="nav-heading">People</li>
         <li><a class="nav-link {% if 'accounts/staff' in path %}active{% endif %}" href="{% url 'accounts:staff_list' %}">Staff accounts</a></li>
@@ -29,12 +31,14 @@
         <li><a class="nav-link {% if 'purposes' in path %}active{% endif %}" href="{% url 'purposes_list' %}">Appointment purposes</a></li>
         <li><a class="nav-link {% if 'faqs' in path %}active{% endif %}" href="{% url 'faqs_list' %}">FAQ</a></li>
         <li class="nav-heading">Monitoring</li>
+        <li><a class="nav-link {% if url == 'staff_reports' %}active{% endif %}" href="{% url 'staff_reports' %}">Usage report</a></li>
         <li><a class="nav-link {% if url == 'audit_trail' %}active{% endif %}" href="{% url 'audit_trail' %}">Audit trail</a></li>
       {% endif %}
     </ul>
     <div class="user-box">
       <div class="fw-semibold text-white">{{ user.display_name }}</div>
       <div class="mb-2">{{ user.get_role_display }}</div>
+      <a class="d-block mb-2 small text-decoration-none" style="color:#99f6e4" href="{% url 'accounts:password_change' %}">Change password</a>
       <form method="post" action="{% url 'accounts:logout' %}">{% csrf_token %}<button class="btn btn-outline-light btn-sm w-100">Log out</button></form>
     </div>
   </nav>

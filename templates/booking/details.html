@@ -1,10 +1,10 @@
 {% extends base_template %}
 {% block content %}
 {% include "booking/_progress.html" %}
-<h1 class="h4">Patient details</h1>
-<p class="text-muted small"><span class="req">*</span> Required field</p>
-<form method="post" class="card card-body">{% csrf_token %}
+<h1 class="page-title">Patient details</h1>
+<p class="page-sub mb-3"><span class="req">*</span> Required field</p>
+<form method="post" class="panel">{% csrf_token %}
   {% include "partials/form.html" %}
-  <div><a class="btn btn-outline-secondary" href="{{ urls.schedule }}">Back</a> <button class="btn btn-primary">Review appointment</button></div>
+  <button class="btn btn-primary w-100 mt-2">Review appointment</button>
 </form>
 {% endblock %}

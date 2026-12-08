@@ -1,0 +1,20 @@
+{% extends "base_staff.html" %}
+{% load ui %}
+{% block content %}
+<div class="page-head"><div><h1 class="page-title">Reports</h1><div class="page-sub">{% if user.is_admin_role %}System usage only. No patient details.{% elif can_export %}Summary and CSV export by date range.{% else %}Summary for all doctors (Head Doctor).{% endif %}</div></div></div>
+<form class="filter-bar row g-2" method="get">
+  <div class="col-md-4"><input class="form-control js-date" name="start" value="{{ start|date:'Y-m-d' }}" autocomplete="off" placeholder="From"></div>
+  <div class="col-md-4"><input class="form-control js-date" name="end" value="{{ end|date:'Y-m-d' }}" autocomplete="off" placeholder="To"></div>
+  <div class="col-md-2"><button class="btn btn-primary w-100">Show</button></div>
+  {% if can_export %}<div class="col-md-2"><button class="btn btn-outline-primary w-100" name="export" value="csv">Export CSV</button></div>{% endif %}
+</form>
+<div class="row g-3 mb-3">
+  <div class="col-6 col-lg-3"><div class="stat"><div class="label">Appointments</div><div class="value">{{ total }}</div></div></div>
+  {% for label, n, v in by_status|slice:":3" %}<div class="col-6 col-lg-3"><div class="stat"><div class="label">{{ label }}</div><div class="value">{{ n }}</div></div></div>{% endfor %}
+</div>
+<div class="row g-3">
+  <div class="col-lg-4"><div class="panel p-0"><h2 class="panel-title px-3 pt-3 mb-0">By status</h2>{% for label, n, v in by_status %}<div class="row-card"><span class="badge bg-{{ v|badge }}">{{ label }}</span><strong>{{ n }}</strong></div>{% endfor %}</div></div>
+  <div class="col-lg-4"><div class="panel p-0"><h2 class="panel-title px-3 pt-3 mb-0">By service</h2>{% for name, n in by_service %}<div class="row-card"><span>{{ name }}</span><strong>{{ n }}</strong></div>{% empty %}<p class="text-muted px-3 py-3 mb-0">No data.</p>{% endfor %}</div></div>
+  <div class="col-lg-4"><div class="panel p-0"><h2 class="panel-title px-3 pt-3 mb-0">By doctor</h2>{% for name, n in by_doctor %}<div class="row-card"><span>{{ name }}</span><strong>{{ n }}</strong></div>{% empty %}<p class="text-muted px-3 py-3 mb-0">No data.</p>{% endfor %}</div></div>
+</div>
+{% endblock %}

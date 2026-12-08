@@ -2,21 +2,20 @@
 {% load ui %}
 {% block content %}
 <div class="text-center">
-  <h1 class="h3 text-primary">Appointment submitted</h1>
-  <p>Please wait for approval. Use your reference code and contact number to check the status.</p>
-  <div class="card d-inline-block px-4 py-3 my-3"><div class="small text-uppercase text-muted">Reference code</div>
-    <div class="display-6 fw-bold" id="refcode">{{ appt.reference }}</div>
+  <h1 class="page-title text-primary">Appointment submitted</h1>
+  <p class="text-muted mt-2">Please wait for approval. Use your reference code and contact number to check the status.</p>
+  <div class="copy-box my-3"><div class="small text-uppercase text-muted">Reference code</div>
+    <div class="display-6 code" id="refcode">{{ appt.reference }}</div>
     <button type="button" class="btn btn-outline-primary btn-sm mt-2 no-print" data-copy="{{ appt.reference }}">Copy code</button></div>
 </div>
-<div class="card mx-auto" style="max-width:520px"><div class="card-body">
-  <span class="badge bg-{{ appt.status|badge }}">{{ appt.get_status_display }}</span>
+<div class="panel"><span class="badge bg-{{ appt.status|badge }}">{{ appt.get_status_display }}</span>
   <dl class="row mt-3 mb-0">
     <dt class="col-4">Patient</dt><dd class="col-8">{{ appt.patient.full_name }}</dd>
     <dt class="col-4">Service</dt><dd class="col-8">{{ appt.service.name }}</dd>
     <dt class="col-4">Purpose</dt><dd class="col-8">{{ appt.purpose }}</dd>
     <dt class="col-4">Date &amp; time</dt><dd class="col-8">{{ appt.start|date:"F j, Y" }} &middot; {{ appt.start|time:"g:i A" }}</dd>
-    <dt class="col-4">Doctor</dt><dd class="col-8">{{ appt.provider.name }}</dd>
+    <dt class="col-4">Doctor</dt><dd class="col-8 mb-0">{{ appt.provider.name }}</dd>
   </dl>
-</div></div>
-<div class="text-center mt-3 no-print"><button class="btn btn-outline-secondary" onclick="window.print()">Print appointment slip</button> <a class="btn btn-link" href="{% url 'home' %}">Back to home</a></div>
+</div>
+<div class="d-flex gap-2 justify-content-center mt-3 no-print"><button class="btn btn-outline-secondary" onclick="window.print()">Print slip</button><a class="btn btn-primary" href="{% url 'home' %}">Done</a></div>
 {% endblock %}

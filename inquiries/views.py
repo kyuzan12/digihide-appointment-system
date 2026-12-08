@@ -17,19 +17,54 @@ def help_page(request):
         if too_many("contact:" + (client_ip(request) or "?"), 5, 3600):
             messages.error(request, "Too many messages. Please try again later.")
         elif form.is_valid():
-            form.save()
-            messages.success(request, "Thank you. Your message was sent to our staff.")
-            return redirect("help")
+            inq = form.save()
+            request.session["inquiry_code"] = inq.code       # lets this browser read the reply without an account
+            return redirect("help_sent")
     return render(request, "inquiries/help.html", {"faqs": FAQ.objects.filter(is_active=True), "form": form})
 
 
+def help_sent(request):
+    code = request.session.get("inquiry_code")
+    inq = Inquiry.objects.filter(code=code).first() if code else None
+    if not inq:
+        return redirect("help")
+    return render(request, "inquiries/help_sent.html", {"inq": inq})
+
+
+def help_thread(request):
+    """Sender reads staff replies (and writes back) using the secret message code. No account needed."""
+    ip = client_ip(request) or "?"
+    if request.method == "POST" and request.POST.get("action") == "send":
+        inq = Inquiry.objects.filter(code=request.session.get("inquiry_code", "")).first()
+        form = ReplyForm(request.POST)
+        if inq and form.is_valid() and not too_many("followup:" + ip, 20, 3600):
+            InquiryReply.objects.create(inquiry=inq, text=form.cleaned_data["reply"].strip(), from_patient=True)
+        return redirect("help_thread")
+    if request.method == "POST" and request.POST.get("action") == "close":
+        request.session.pop("inquiry_code", None)
+        return redirect("help_thread")
+    error = None
+    if request.method == "POST":
+        code = request.POST.get("code", "").strip().upper().replace(" ", "")
+        if too_many("thread:" + ip, 10, 15 * 60):
+            error = "Too many attempts. Please wait a few minutes and try again."
+        elif Inquiry.objects.filter(code=code).exists():
+            request.session["inquiry_code"] = code
+            return redirect("help_thread")
+        else:
+            error = "We could not find that code. Check it and try again."
+    inq = (Inquiry.objects.prefetch_related("replies__by").filter(code=request.session.get("inquiry_code", "")).first()
+           if request.session.get("inquiry_code") else None)
+    return render(request, "inquiries/thread.html", {"inq": inq, "error": error, "form": ReplyForm()})
+
+
 def _conversations(show):
-    qs = Inquiry.objects.prefetch_related("replies")
+    items = list(Inquiry.objects.prefetch_related("replies")[:500])
     if show == "new":
-        qs = qs.filter(replies__isnull=True)
+        items = [i for i in items if i.needs_reply]
     elif show == "replied":
-        qs = qs.filter(replies__isnull=False).distinct()
-    return qs
+        items = [i for i in items if not i.needs_reply]
+    return items
 
 
 @role_required(User.FRONT_DESK)
@@ -46,8 +81,8 @@ def helpline(request, pk=None):
             send_mail("Reply from the Treatment and Rehabilitation Center", form.cleaned_data["reply"], None,
                       [selected.contact], fail_silently=True)
         return redirect(f"{request.path}?show={show}")
-    conversations = list(_conversations(show))
+    conversations = _conversations(show)
     conversations.sort(key=lambda i: i.last_activity, reverse=True)
     return render(request, "inquiries/helpline.html", {
         "page": conversations[:100], "show": show, "selected": selected, "form": ReplyForm(),
-        "counts": {"all": Inquiry.objects.count(), "new": Inquiry.objects.filter(replies__isnull=True).count()}})
+        "counts": {"new": sum(1 for i in _conversations("all") if i.needs_reply)}})

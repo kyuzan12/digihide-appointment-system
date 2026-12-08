@@ -1,13 +1,14 @@
 """Staff side: dashboard, appointments, calendar, availability, patient records."""
 import calendar as pycal
+import csv
 from collections import Counter
 from datetime import date, datetime, timedelta
 
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
-from django.db.models import Q
-from django.http import Http404
+from django.db.models import Count, Q
+from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 
@@ -16,7 +17,7 @@ from accounts.models import User
 from audit.utils import log
 from . import services as svc
 from .forms import PatientEditForm, TimeOffForm, WorkingHoursForm
-from .models import Appointment, Patient, Provider, Service, TimeOff, WorkingHours
+from .models import Appointment, AppointmentNote, Patient, Provider, Service, TimeOff, WorkingHours
 
 FRONT, PROV, ADMIN = User.FRONT_DESK, User.PROVIDER, User.ADMIN
 STAFF_ALL = (FRONT, PROV, ADMIN)
@@ -52,6 +53,11 @@ def dashboard(request):
             Patient.objects.filter(appointments__provider__user=user).distinct().count(),
             todays=qs.filter(start__date=today, status__in=Appointment.ACTIVE_STATUSES).order_by("start")[:10],
             needs_review=qs.filter(status=Appointment.PENDING).order_by("start")[:8] if user.is_front_desk else [])
+        open_requests = AppointmentNote.objects.filter(is_request=True, resolved=False).select_related(
+            "appointment__patient", "author")
+        if user.is_provider_role:
+            open_requests = open_requests.filter(appointment__provider__user=user)
+        ctx["open_requests"] = open_requests.order_by("created_at")[:8]
     return render(request, "staff/dashboard.html", ctx)
 
 
@@ -79,8 +85,34 @@ def appointment_list(request):
 def appointment_detail(request, pk):
     appt = get_object_or_404(_scoped_appointments(request.user), pk=pk)
     actions = svc.allowed_actions(request.user, appt)
-    return render(request, "staff/appointment_detail.html", {"appt": appt, "actions": actions,
-                  "log": appt.log.select_related("by")})
+    return render(request, "staff/appointment_detail.html", {
+        "appt": appt, "actions": actions, "log": appt.log.select_related("by"),
+        "thread": appt.thread.select_related("author"), "open_requests": appt.thread.filter(is_request=True, resolved=False).count()})
+
+
+@role_required(FRONT, PROV)
+def appointment_note(request, pk):
+    """Message between the Provider and the Front Desk about one appointment. Providers can flag it as a request."""
+    appt = get_object_or_404(_scoped_appointments(request.user), pk=pk)
+    text = request.POST.get("text", "").strip() if request.method == "POST" else ""
+    if text:
+        is_request = request.user.is_provider_role and request.POST.get("is_request") == "1"
+        svc.add_note(appt, request.user, text, is_request=is_request)
+        log(request, "appointment_request" if is_request else "appointment_message", appt.reference)
+        messages.success(request, "Request sent to the front desk." if is_request else "Message sent.")
+    elif request.method == "POST":
+        messages.error(request, "Please type a message.")
+    return redirect("staff_appointment_detail", pk=pk)
+
+
+@role_required(FRONT)
+def note_resolve(request, pk):
+    note = get_object_or_404(AppointmentNote, pk=pk, is_request=True)
+    if request.method == "POST":
+        note.resolved = True
+        note.save(update_fields=["resolved"])
+        log(request, "request_resolved", note.appointment.reference)
+    return redirect("staff_appointment_detail", pk=note.appointment_id)
 
 
 @role_required(FRONT, PROV)
@@ -138,39 +170,39 @@ def reschedule_slots(request, pk):
     return render(request, "booking/_slots.html", {"morning": morning, "afternoon": afternoon, "day": day})
 
 
+def _sunday_start(d):
+    return d - timedelta(days=(d.weekday() + 1) % 7)
+
+
 @role_required(FRONT, PROV)
 def calendar_view(request):
-    """Month calendar (default) or week view. Clicking a day lists that day's appointments in time order."""
+    """Month calendar (default) or week view. Clicking a day opens that day's schedule in a side panel."""
     today = timezone.localdate()
     view = "week" if request.GET.get("view") == "week" else "month"
-    try:
-        selected = date.fromisoformat(request.GET.get("day", ""))
-    except ValueError:
-        selected = None
     prov = request.GET.get("provider", "")
 
     if view == "week":
         try:
             anchor = date.fromisoformat(request.GET.get("start", ""))
         except ValueError:
-            anchor = selected or today
-        first = anchor - timedelta(days=(anchor.weekday() + 1) % 7)       # weeks start on Sunday
+            anchor = today                                   # the current week, not the start of the month
+        first = _sunday_start(anchor)
         grid = [[first + timedelta(days=i) for i in range(7)]]
         nav = {"prev": (first - timedelta(days=7)).isoformat(), "next": (first + timedelta(days=7)).isoformat(),
                "today": today.isoformat(), "param": "start", "label": f"Week of {first:%b} {first.day}, {first.year}"}
-        month_no = first.month
+        month_no, month_value, week_start = first.month, (first + timedelta(days=3)).strftime("%Y-%m"), first.isoformat()
     else:
         try:
             y, m = (int(x) for x in request.GET.get("month", "").split("-"))
             anchor = date(y, m, 1)
         except ValueError:
-            anchor = (selected or today).replace(day=1)
+            anchor = today.replace(day=1)
         grid = pycal.Calendar(firstweekday=6).monthdatescalendar(anchor.year, anchor.month)
-        prev_m = (anchor - timedelta(days=1)).replace(day=1)
-        next_m = (anchor + timedelta(days=32)).replace(day=1)
-        nav = {"prev": prev_m.strftime("%Y-%m"), "next": next_m.strftime("%Y-%m"), "today": today.strftime("%Y-%m"),
-               "param": "month", "label": anchor.strftime("%B %Y")}
-        month_no = anchor.month
+        nav = {"prev": (anchor - timedelta(days=1)).strftime("%Y-%m"), "next": (anchor + timedelta(days=32)).strftime("%Y-%m"),
+               "today": today.strftime("%Y-%m"), "param": "month", "label": anchor.strftime("%B %Y")}
+        month_no, month_value = anchor.month, anchor.strftime("%Y-%m")
+        in_this_month = (today.year, today.month) == (anchor.year, anchor.month)
+        week_start = _sunday_start(today if in_this_month else anchor).isoformat()      # Week button: current week
 
     lo, hi = grid[0][0], grid[-1][-1]
     qs = _scoped_appointments(request.user).filter(start__date__gte=lo, start__date__lte=hi).exclude(status=Appointment.CANCELLED)
@@ -179,27 +211,32 @@ def calendar_view(request):
     by_day = {}
     for a in qs.order_by("start"):
         by_day.setdefault(timezone.localtime(a.start).date(), []).append(a)
-
-    weeks = [[{"date": d, "in_month": d.month == month_no, "is_today": d == today, "is_selected": d == selected,
+    weeks = [[{"date": d, "in_month": d.month == month_no, "is_today": d == today,
                "appts": by_day.get(d, [])[:3], "count": len(by_day.get(d, [])), "more": max(0, len(by_day.get(d, [])) - 3)}
               for d in week] for week in grid]
-
-    day_appts, step = [], svc.slot_delta()
-    if selected:
-        day_appts = by_day.get(selected) if (lo <= selected <= hi) else list(
-            _scoped_appointments(request.user).filter(start__date=selected).exclude(status=Appointment.CANCELLED).order_by("start"))
-        day_appts = day_appts or []
-        seen = Counter((a.provider_id, a.start) for a in day_appts if a.is_active)
-        for a in day_appts:
-            a.end = a.start + step
-            a.overlap = a.is_active and seen[(a.provider_id, a.start)] > 1
     return render(request, "staff/calendar.html", {
-        "view": view, "weeks": weeks, "nav": nav, "selected": selected, "day_appts": day_appts,
-        "has_overlap": any(getattr(a, "overlap", False) for a in day_appts),
-        "providers": Provider.objects.filter(is_active=True) if request.user.is_front_desk else [], "prov": prov,
-        "weekdays": ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
-        "month_value": anchor.strftime("%Y-%m") if view == "month" else (selected or today).strftime("%Y-%m"),
-        "week_start": grid[0][0].isoformat()})
+        "view": view, "weeks": weeks, "nav": nav, "prov": prov, "month_value": month_value, "week_start": week_start,
+        "providers": Provider.objects.filter(is_active=True) if request.user.is_front_desk else [],
+        "weekdays": ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]})
+
+
+@role_required(FRONT, PROV)
+def calendar_day(request):
+    """HTMX partial for the side panel: one day's appointments in time order."""
+    try:
+        day = date.fromisoformat(request.GET.get("day", ""))
+    except ValueError:
+        raise Http404
+    qs = _scoped_appointments(request.user).filter(start__date=day).exclude(status=Appointment.CANCELLED)
+    prov = request.GET.get("provider", "")
+    if request.user.is_front_desk and prov.isdigit():
+        qs = qs.filter(provider_id=int(prov))
+    appts, step = list(qs.order_by("start")), svc.slot_delta()
+    seen = Counter((a.provider_id, a.start) for a in appts if a.is_active)
+    for a in appts:
+        a.end = a.start + step
+        a.overlap = a.is_active and seen[(a.provider_id, a.start)] > 1
+    return render(request, "staff/_day_panel.html", {"day": day, "appts": appts, "has_overlap": any(a.overlap for a in appts)})
 
 
 @role_required(FRONT, PROV)
@@ -274,3 +311,45 @@ def patient_edit(request, pk):
         messages.success(request, "Patient record updated.")
         return redirect("staff_patient_detail", pk=pk)
     return render(request, "staff/patient_form.html", {"form": form, "patient": patient})
+
+
+@role_required(FRONT, PROV, ADMIN)
+def reports(request):
+    """Front Desk: summary + CSV export. Head Doctor: summary. System Admin: usage counts only."""
+    user = request.user
+    if not user.can_view_reports:
+        raise PermissionDenied
+    today = timezone.localdate()
+    try:
+        start = date.fromisoformat(request.GET.get("start", ""))
+    except ValueError:
+        start = today - timedelta(days=29)
+    try:
+        end = date.fromisoformat(request.GET.get("end", ""))
+    except ValueError:
+        end = today
+    if end < start:
+        start, end = end, start
+    qs = Appointment.objects.filter(start__date__gte=start, start__date__lte=end)
+
+    if request.GET.get("export") == "csv" and user.is_front_desk:
+        log(request, "report_exported", f"{start} to {end}")
+        resp = HttpResponse(content_type="text/csv")
+        resp["Content-Disposition"] = f'attachment; filename="appointments_{start}_{end}.csv"'
+        w = csv.writer(resp)
+        w.writerow(["Reference", "Patient", "Contact", "Service", "Doctor", "Schedule", "Status", "Source", "Purpose"])
+        for a in qs.select_related("patient", "service", "provider__user").order_by("start"):
+            w.writerow([a.reference, a.patient.full_name, a.patient.contact_number, a.service.name, a.provider.name,
+                        timezone.localtime(a.start).strftime("%Y-%m-%d %H:%M"), a.get_status_display(), a.get_source_display(), a.purpose])
+        return resp
+
+    labels = dict(Appointment.STATUS_CHOICES)
+    status_counts = {r["status"]: r["n"] for r in qs.values("status").annotate(n=Count("id"))}
+    names = {p.pk: p.name for p in Provider.objects.select_related("user")}
+    by_doctor = sorted(((names.get(r["provider_id"], "?"), r["n"]) for r in qs.values("provider_id").annotate(n=Count("id"))),
+                       key=lambda x: -x[1])
+    return render(request, "staff/reports.html", {
+        "start": start, "end": end, "total": qs.count(),
+        "by_status": [(labels[v], status_counts.get(v, 0), v) for v, _ in Appointment.STATUS_CHOICES],
+        "by_service": list(qs.values_list("service__name").annotate(n=Count("id")).order_by("-n")),
+        "by_doctor": by_doctor, "can_export": user.is_front_desk})

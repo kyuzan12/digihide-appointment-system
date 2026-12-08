@@ -172,3 +172,11 @@ if not DEBUG:
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
     SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+
+# Staff sessions end after 1 hour without activity; repeated wrong passwords lock the login for a while.
+SESSION_COOKIE_AGE = 60 * 60
+SESSION_SAVE_EVERY_REQUEST = True
+LOGIN_MAX_FAILURES = 5
+LOGIN_LOCK_SECONDS = 15 * 60
+# Completed / No-show can only be set once the appointment time has arrived (relaxed while DEBUG=True so you can test).
+REQUIRE_APPOINTMENT_TIME_REACHED = not DEBUG

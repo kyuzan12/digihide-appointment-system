@@ -1,9 +1,9 @@
 {% extends base_template %}
 {% block content %}
 {% include "booking/_progress.html" %}
-<h1 class="h4">What service do you need?</h1>
+<h1 class="page-title mb-3">What service do you need?</h1>
 <form method="post">{% csrf_token %}
-  <div class="accordion mb-3" id="cats">
+  <div class="accordion mb-4" id="cats">
     {% for cat, svcs in categories %}
     <div class="accordion-item">
       <h2 class="accordion-header"><button class="accordion-button {% if not forloop.first %}collapsed{% endif %}" type="button" data-bs-toggle="collapse" data-bs-target="#c{{ cat.pk }}">{{ cat.name }}</button></h2>

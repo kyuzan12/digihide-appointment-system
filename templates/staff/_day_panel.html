@@ -1,0 +1,13 @@
+{% load ui %}
+<h3 class="h5 mb-1">{{ day|date:"l, F j, Y" }}</h3>
+<p class="text-muted small">{{ appts|length }} appointment{{ appts|length|pluralize }}, in time order.</p>
+{% if has_overlap %}<div class="alert alert-danger py-2">Some appointments overlap for the same doctor. Please reschedule one of them.</div>
+{% elif appts %}<div class="small text-success mb-3">No overlapping appointments.</div>{% endif %}
+{% for a in appts %}
+<div class="agenda-item {{ a.status }}">
+  <div class="d-flex justify-content-between align-items-start gap-2"><div class="fw-semibold">{{ a.start|time:"g:i A" }} - {{ a.end|time:"g:i A" }}</div>
+    <span><span class="badge bg-{{ a.status|badge }}">{{ a.get_status_display }}</span>{% if a.overlap %} <span class="badge bg-danger">Overlap</span>{% endif %}</span></div>
+  <div>{{ a.patient.full_name }}</div><div class="small text-muted">{{ a.service.name }} &middot; {{ a.provider.name }}</div>
+  <div class="mt-2">{% url 'staff_appointment_detail' a.pk as u %}{% include "partials/view_btn.html" with url=u %}</div>
+</div>
+{% empty %}<p class="text-muted">No appointments on this day.</p>{% endfor %}

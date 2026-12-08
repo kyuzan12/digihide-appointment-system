@@ -1,17 +1,18 @@
 {% extends "base_staff.html" %}
 {% block content %}
-<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
-  <h1 class="h4 mb-0">Helpline</h1>
+<div class="page-head">
+  <div><h1 class="page-title">Helpline</h1><div class="page-sub">Messages from patients. Reply here. Patients read replies with their message code.</div></div>
+  <div class="actions">
   <ul class="nav nav-pills small">
     <li class="nav-item"><a class="nav-link py-1 {% if show == 'all' %}active{% endif %}" href="?show=all">All</a></li>
     <li class="nav-item"><a class="nav-link py-1 {% if show == 'new' %}active{% endif %}" href="?show=new">Unanswered{% if counts.new %} ({{ counts.new }}){% endif %}</a></li>
     <li class="nav-item"><a class="nav-link py-1 {% if show == 'replied' %}active{% endif %}" href="?show=replied">Replied</a></li>
-  </ul>
+  </ul></div>
 </div>
 <div class="chat-shell">
   <div class="chat-list {% if selected %}d-none d-lg-block{% endif %}">
     {% for i in page %}
-    <a class="chat-item {% if not i.is_replied %}unread{% endif %} {% if selected and selected.pk == i.pk %}active{% endif %}" href="{% url 'staff_helpline_detail' i.pk %}?show={{ show }}">
+    <a class="chat-item {% if i.needs_reply %}unread{% endif %} {% if selected and selected.pk == i.pk %}active{% endif %}" href="{% url 'staff_helpline_detail' i.pk %}?show={{ show }}">
       <div class="avatar">{{ i.initials }}</div>
       <div class="meta"><div class="d-flex justify-content-between"><span class="name">{{ i.display_name }}</span><span class="small text-muted">{{ i.last_activity|date:"M j, g:i A" }}</span></div>
         <div class="preview">{{ i.preview }}</div></div>
@@ -24,11 +25,11 @@
       <a class="d-lg-none btn btn-sm btn-outline-secondary" href="{% url 'staff_helpline' %}?show={{ show }}">&larr;</a>
       <div class="avatar">{{ selected.initials }}</div>
       <div><div class="fw-semibold">{{ selected.display_name }}</div>
-        <div class="small text-muted">{% if selected.is_anonymous %}Anonymous. No contact details kept.{% elif selected.contact %}{{ selected.contact }}{% else %}No contact details given{% endif %}</div></div>
+        <div class="small text-muted">{% if selected.is_anonymous %}Anonymous{% elif selected.contact %}{{ selected.contact }}{% else %}No contact details given{% endif %} &middot; <span class="code">{{ selected.code }}</span></div></div>
     </div>
     <div class="chat-body">
       <div class="bubble them">{{ selected.message }}<small>{{ selected.created_at|date:"M j, Y g:i A" }}</small></div>
-      {% for r in selected.reply_list %}<div class="bubble me">{{ r.text }}<small>{% if r.by %}{{ r.by.display_name }} &middot; {% endif %}{{ r.created_at|date:"M j, g:i A" }}</small></div>{% endfor %}
+      {% for r in selected.reply_list %}<div class="bubble {% if r.from_patient %}them{% else %}me{% endif %}">{{ r.text }}<small>{% if r.by %}{{ r.by.display_name }} &middot; {% endif %}{{ r.created_at|date:"M j, g:i A" }}</small></div>{% endfor %}
     </div>
     <form method="post" class="chat-compose">{% csrf_token %}
       <textarea class="form-control" name="reply" rows="1" placeholder="Type a reply. Press Enter to send." required></textarea>
@@ -39,5 +40,5 @@
     {% endif %}
   </div>
 </div>
-{% if selected and not selected.contact %}<p class="small text-muted mt-2">No contact details were given, so replies are only recorded here.</p>{% endif %}
+{% if selected %}<p class="small text-muted mt-2">The sender reads your replies on the "Check for a reply" page using their message code{% if selected.contact and '@' in selected.contact %}, and also gets an email{% endif %}.</p>{% endif %}
 {% endblock %}

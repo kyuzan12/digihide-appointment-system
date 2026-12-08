@@ -74,3 +74,12 @@ class StaffEditForm(BootstrapMixin, forms.ModelForm):
         if commit:
             user.save()
         return user
+
+
+from django.contrib.auth.forms import PasswordChangeForm  # noqa: E402
+
+
+class StaffPasswordChangeForm(BootstrapMixin, PasswordChangeForm):
+    def __init__(self, *a, **kw):
+        super().__init__(*a, **kw)
+        self._style()

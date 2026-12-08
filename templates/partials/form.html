@@ -1,12 +1,7 @@
-{{ form.non_field_errors }}
-{% for f in form %}
-  <div class="mb-3">
-    {% if f.field.widget.input_type == 'checkbox' %}
-      <div class="form-check">{{ f }} <label class="form-check-label" for="{{ f.id_for_label }}">{{ f.label }}</label></div>
-    {% else %}
-      <label class="form-label fw-medium" for="{{ f.id_for_label }}">{{ f.label }}{% if f.field.required %}<span class="req" title="Required">*</span>{% else %}<span class="opt">(Optional)</span>{% endif %}</label>{{ f }}
-    {% endif %}
-    {% if f.help_text %}<div class="form-text">{{ f.help_text }}</div>{% endif %}
-    {% for e in f.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
-  </div>
-{% endfor %}
+{% load ui %}
+{% if form.non_field_errors %}<div class="alert alert-danger py-2">{{ form.non_field_errors }}</div>{% endif %}
+{% if form.layout %}
+  {% for row in form.layout %}<div class="row g-3">{% for name in row %}<div class="col-md">{% with f=form|field:name %}{% include "partials/field.html" %}{% endwith %}</div>{% endfor %}</div>{% endfor %}
+{% else %}
+  {% for f in form %}{% include "partials/field.html" %}{% endfor %}
+{% endif %}

@@ -1,12 +1,16 @@
 {% extends "base.html" %}
+{% block width %}page-wide{% endblock %}
 {% block content %}
+{% url 'home' as home_url %}{% include "partials/head.html" with title="Quick Help" subtitle="Find answers fast, or send us a message." back=home_url %}
 <div class="row g-4">
-  <div class="col-md-6"><h1 class="h4">Quick Help</h1>
+  <div class="col-md-6"><div class="panel h-100"><h2 class="panel-title">Frequently asked questions</h2>
     <div class="accordion" id="faq">{% for f in faqs %}
       <div class="accordion-item"><h2 class="accordion-header"><button class="accordion-button collapsed" data-bs-toggle="collapse" data-bs-target="#f{{ f.pk }}">{{ f.question }}</button></h2>
         <div id="f{{ f.pk }}" class="accordion-collapse collapse" data-bs-parent="#faq"><div class="accordion-body">{{ f.answer|linebreaksbr }}</div></div></div>
-    {% empty %}<p class="text-muted">No FAQ yet.</p>{% endfor %}</div></div>
-  <div class="col-md-6"><h2 class="h4">Contact Us</h2>
-    <form method="post" class="card card-body">{% csrf_token %}{% include "partials/form.html" %}<button class="btn btn-primary">Send message</button></form></div>
+    {% empty %}<p class="text-muted">No FAQ yet.</p>{% endfor %}</div></div></div>
+  <div class="col-md-6"><div class="panel"><h2 class="panel-title">Contact us</h2>
+    <form method="post">{% csrf_token %}{% include "partials/form.html" %}<button class="btn btn-primary w-100">Send message</button></form>
+    <div class="divider"></div>
+    <div class="text-center"><a href="{% url 'help_thread' %}">Already sent a message? Check for a reply</a></div></div></div>
 </div>
 {% endblock %}

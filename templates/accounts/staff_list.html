@@ -1,9 +1,9 @@
 {% extends "base_staff.html" %}
 {% block content %}
-<div class="d-flex justify-content-between mb-3"><h1 class="h4">Staff accounts</h1><a class="btn btn-primary" href="{% url 'accounts:staff_create' %}">Add staff</a></div>
-<div class="table-responsive"><table class="table table-sm align-middle">
-  <thead><tr><th>Username</th><th>Name</th><th>Role</th><th>Active</th><th></th></tr></thead>
-  {% for s in staff %}<tr><td>{{ s.username }}</td><td>{{ s.get_full_name }}</td><td>{{ s.get_role_display }}</td><td>{{ s.is_active|yesno:"Yes,No" }}</td>
-    <td><a href="{% url 'accounts:staff_edit' s.pk %}">Edit</a></td></tr>{% endfor %}
-</table></div>
+<div class="page-head"><div><h1 class="page-title">Staff accounts</h1></div><div class="actions"><a class="btn btn-primary" href="{% url 'accounts:staff_create' %}">Add staff</a></div></div>
+<div class="table-card"><div class="table-responsive"><table class="table align-middle">
+  <thead><tr><th>Username</th><th>Name</th><th>Role</th><th>Active</th><th class="text-end">Edit</th></tr></thead>
+  {% for s in staff %}<tr><td class="fw-medium">{{ s.username }}</td><td>{{ s.get_full_name }}</td><td>{{ s.get_role_display }}</td><td>{{ s.is_active|yesno:"Yes,No" }}</td>
+    <td class="text-end"><a class="btn btn-sm btn-outline-primary" href="{% url 'accounts:staff_edit' s.pk %}">Edit</a></td></tr>{% endfor %}
+</table></div></div>
 {% endblock %}

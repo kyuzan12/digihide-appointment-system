@@ -1,12 +1,11 @@
 {% extends "base.html" %}
+{% block width %}page-narrow{% endblock %}
 {% block content %}
-<div class="row justify-content-center"><div class="col-md-5">
-  <h1 class="h3 mb-3">Staff Log In</h1>
-  <p class="text-muted">Use the account provided by your System Admin.</p>
-  <form method="post">{% csrf_token %}
+<div style="max-width:440px;margin:0 auto">
+  {% url 'home' as home_url %}{% include "partials/head.html" with title="Staff Log In" subtitle="Use the account provided by your System Admin." back=home_url %}
+  <form method="post" class="panel">{% csrf_token %}
     {% include "partials/form.html" %}
     <button class="btn btn-primary w-100">Log in</button>
   </form>
-  <a class="d-block mt-3" href="{% url 'home' %}">&larr; Back to home</a>
-</div></div>
+</div>
 {% endblock %}

@@ -1,16 +1,16 @@
 {% extends base_template %}
 {% block content %}
 {% include "booking/_progress.html" %}
-<h1 class="h4">Choose a doctor</h1>
-<p class="text-muted">Service: <strong>{{ service.name }}</strong></p>
+<h1 class="page-title">Choose a doctor</h1>
+<p class="page-sub mb-3">Service: <strong>{{ service.name }}</strong></p>
 <form method="post">{% csrf_token %}
-  <div class="list-group mb-3">
-    <label class="list-group-item"><input class="form-check-input me-2" type="radio" name="provider" value="any" {% if current == 'any' %}checked{% endif %} required> <strong>Any available doctor</strong><br><span class="small text-muted ms-4">Get the earliest available schedule</span></label>
+  <div class="list-group mb-4">
+    <label class="list-group-item py-3"><input class="form-check-input me-2" type="radio" name="provider" value="any" {% if current == 'any' %}checked{% endif %} required> <strong>Any available doctor</strong><br><span class="small text-muted ms-4">Get the earliest available schedule</span></label>
     {% for p in providers %}
-    <label class="list-group-item"><input class="form-check-input me-2" type="radio" name="provider" value="{{ p.pk }}" {% if current == p.pk %}checked{% endif %}> <strong>{{ p.name }}</strong><br><span class="small text-muted ms-4">{{ p.specialty }}</span></label>
+    <label class="list-group-item py-3"><input class="form-check-input me-2" type="radio" name="provider" value="{{ p.pk }}" {% if current == p.pk %}checked{% endif %}> <strong>{{ p.name }}</strong>{% if p.specialty %}<br><span class="small text-muted ms-4">{{ p.specialty }}</span>{% endif %}</label>
     {% endfor %}
   </div>
   {% if not providers %}<div class="alert alert-warning">No doctors are set up for this service yet.</div>{% endif %}
-  <a class="btn btn-outline-secondary" href="{{ urls.service }}">Back</a> <button class="btn btn-primary">Continue</button>
+  <button class="btn btn-primary w-100">Continue</button>
 </form>
 {% endblock %}

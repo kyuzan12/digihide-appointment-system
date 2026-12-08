@@ -6,7 +6,7 @@
       var wasRequired = el.required, inModal = !!el.closest(".modal");
       var opts = {
         altInput: true, altFormat: "F j, Y", dateFormat: "Y-m-d", allowInput: false, disableMobile: true, static: inModal,
-        minDate: el.dataset.min || null, maxDate: el.dataset.max || (el.dataset.maxToday ? "today" : null),
+        minDate: el.dataset.min || (el.dataset.minToday ? "today" : null), maxDate: el.dataset.max || (el.dataset.maxToday ? "today" : null),
         defaultDate: el.value || null
       };
       if (el.dataset.noWeekends) opts.disable = [function (d) { return d.getDay() === 0 || d.getDay() === 6; }];
@@ -14,6 +14,13 @@
       fp.altInput.required = wasRequired; el.required = false;
       fp.altInput.setAttribute("readonly", "readonly"); fp.altInput.style.cursor = "pointer";
       fp.altInput.placeholder = el.getAttribute("placeholder") || "Click to choose a date";
+      if (el.dataset.clearable) {        // optional filter dates: a small button to empty the field
+        var group = document.createElement("div"); group.className = "input-group";
+        fp.altInput.parentNode.insertBefore(group, fp.altInput); group.appendChild(fp.altInput);
+        var clear = document.createElement("button"); clear.type = "button"; clear.className = "btn btn-outline-secondary btn-clear-date";
+        clear.setAttribute("aria-label", "Clear date"); clear.innerHTML = "&times;"; group.appendChild(clear);
+        clear.addEventListener("click", function () { fp.clear(); });
+      }
     });
   }
   function initDigits(root) {
@@ -31,6 +38,12 @@
       });
     });
   }
+  document.addEventListener("click", function (e) {      // highlight the chosen day in the calendar
+    var cell = e.target.closest(".cal-cell");
+    if (!cell) return;
+    document.querySelectorAll(".cal td.selected").forEach(function (td) { td.classList.remove("selected"); });
+    cell.closest("td").classList.add("selected");
+  });
   function initAll(root) { initDates(root); initDigits(root); initChat(root); }
   document.addEventListener("DOMContentLoaded", function () { initAll(document); });
   document.addEventListener("htmx:afterSwap", function (e) { initAll(e.target); });

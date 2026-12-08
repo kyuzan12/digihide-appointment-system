@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block content %}
+{% url 'help' as back_url %}{% include "partials/head.html" with title="Your message" subtitle="Read our replies and write back." back=back_url %}
+{% if not inq %}
+<form method="post" class="panel">{% csrf_token %}
+  <label class="form-label fw-medium" for="code">Message code<span class="req">*</span></label>
+  <input class="form-control code mb-1" id="code" name="code" placeholder="HL-XXXX-XXXX" maxlength="20" autocomplete="off" required>
+  <div class="form-text mb-3">The code you received after sending your message.</div>
+  {% if error %}<div class="text-danger small mb-2">{{ error }}</div>{% endif %}
+  <button class="btn btn-primary w-100">Open my message</button>
+</form>
+{% else %}
+<div class="panel p-0 overflow-hidden">
+  <div class="chat-head"><div class="avatar">{{ inq.initials }}</div><div class="flex-grow-1"><div class="fw-semibold">Treatment and Rehabilitation Center</div>
+    <div class="small text-muted code">{{ inq.code }}</div></div>
+    <form method="post">{% csrf_token %}<input type="hidden" name="action" value="close"><button class="btn btn-outline-secondary btn-sm">Close</button></form></div>
+  <div class="chat-body" style="max-height:420px;min-height:260px">
+    <div class="bubble me">{{ inq.message }}<small>{{ inq.created_at|date:"M j, Y g:i A" }}</small></div>
+    {% for r in inq.reply_list %}<div class="bubble {% if r.from_patient %}me{% else %}them{% endif %}">{{ r.text }}<small>{% if not r.from_patient %}Staff &middot; {% endif %}{{ r.created_at|date:"M j, g:i A" }}</small></div>{% endfor %}
+    {% if not inq.is_replied %}<p class="text-center text-muted small my-2">No reply yet. Please check again later with your code.</p>{% endif %}
+  </div>
+  <form method="post" class="chat-compose">{% csrf_token %}<input type="hidden" name="action" value="send">
+    <textarea class="form-control" name="reply" rows="1" maxlength="2000" placeholder="Write a follow-up message" required></textarea><button class="btn btn-primary">Send</button></form>
+</div>
+{% endif %}
+{% endblock %}

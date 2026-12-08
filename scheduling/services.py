@@ -6,7 +6,7 @@ from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
-from .models import Appointment, Patient, Provider, StatusLog, TimeOff, normalize_phone
+from .models import Appointment, AppointmentNote, Patient, Provider, StatusLog, TimeOff, normalize_phone
 
 
 class SlotTaken(Exception):
@@ -118,6 +118,8 @@ def book_appointment(*, service, provider, start, patient_data, purpose, notes="
         if Patient.objects.filter(contact_normalized=number).exists():
             raise ContactInUse("This contact number is already registered to another patient.")
         patient = Patient.objects.create(**patient_data)
+    if Appointment.objects.filter(patient=patient, start=start, status__in=Appointment.ACTIVE_STATUSES).exists():
+        raise SlotTaken("This patient already has an appointment at that time.")
     status = Appointment.APPROVED if user else Appointment.PENDING
     for _attempt in range(5):
         try:
@@ -150,6 +152,8 @@ ALLOWED = {
 def allowed_actions(user, appt):
     """Which target statuses this user may apply to this appointment right now (permission matrix + lifecycle)."""
     options = set(ALLOWED[appt.status])
+    if settings.REQUIRE_APPOINTMENT_TIME_REACHED and appt.start > timezone.now():
+        options -= {Appointment.COMPLETED, Appointment.NO_SHOW}        # the visit has not happened yet
     if user.is_front_desk:
         return options
     if user.is_provider_role and getattr(user, "provider_profile", None) == appt.provider:
@@ -184,4 +188,11 @@ def change_status(appt, to_status, user=None, note="", by_label="", new_start=No
     except IntegrityError:
         raise SlotTaken("That time was just taken.")
     log_status(appt, old, to_status, user=user, by_label=by_label, note=note)
+    if to_status in (Appointment.CANCELLED, Appointment.RESCHEDULED, Appointment.COMPLETED, Appointment.NO_SHOW):
+        appt.thread.filter(is_request=True, resolved=False).update(resolved=True)    # the request has been acted on
     return appt
+
+
+def add_note(appt, user, text, is_request=False):
+    """user=None means the patient (change request from the status page)."""
+    return AppointmentNote.objects.create(appointment=appt, author=user, text=text.strip()[:1000], is_request=is_request)

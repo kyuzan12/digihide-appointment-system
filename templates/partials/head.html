@@ -1,0 +1,4 @@
+<div class="page-head">
+  {% if back %}{% include "partials/back.html" with url=back %}{% endif %}
+  <div><h1 class="page-title">{{ title }}</h1>{% if subtitle %}<div class="page-sub">{{ subtitle }}</div>{% endif %}</div>
+</div>

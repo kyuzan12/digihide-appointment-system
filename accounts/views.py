@@ -1,21 +1,59 @@
-from django.contrib.auth.views import LoginView, LogoutView
+from django.conf import settings
 from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.contrib.auth.views import LoginView, LogoutView, PasswordChangeView
+from django.core.cache import cache
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse_lazy
 
-from audit.utils import log
+from audit.utils import client_ip, log
 from .decorators import role_required
-from .forms import StaffCreateForm, StaffEditForm, StaffLoginForm
+from .forms import StaffCreateForm, StaffEditForm, StaffLoginForm, StaffPasswordChangeForm
 from .models import User
 
 
 class StaffLoginView(LoginView):
+    """Login with a lock-out after repeated wrong passwords (per IP + username)."""
     template_name = "accounts/login.html"
     authentication_form = StaffLoginForm
     redirect_authenticated_user = True
 
+    def _key(self):
+        return f"login:{client_ip(self.request)}:{self.request.POST.get('username', '').lower()}"
+
+    def post(self, request, *args, **kwargs):
+        if cache.get(self._key(), 0) >= settings.LOGIN_MAX_FAILURES:
+            form = self.get_form()
+            form.add_error(None, "Too many failed attempts. Please wait 15 minutes and try again.")
+            return self.render_to_response(self.get_context_data(form=form))
+        return super().post(request, *args, **kwargs)
+
+    def form_invalid(self, form):
+        cache.add(self._key(), 0, timeout=settings.LOGIN_LOCK_SECONDS)
+        try:
+            cache.incr(self._key())
+        except ValueError:
+            cache.set(self._key(), 1, timeout=settings.LOGIN_LOCK_SECONDS)
+        return super().form_invalid(form)
+
+    def form_valid(self, form):
+        cache.delete(self._key())
+        return super().form_valid(form)
+
 
 class StaffLogoutView(LogoutView):
     pass
+
+
+class StaffPasswordChangeView(PasswordChangeView):
+    template_name = "accounts/password_change.html"
+    form_class = StaffPasswordChangeForm
+    success_url = reverse_lazy("staff_dashboard")
+
+    def form_valid(self, form):
+        log(self.request, "password_changed", self.request.user.username)
+        messages.success(self.request, "Your password was changed.")
+        return super().form_valid(form)
 
 
 @role_required(User.ADMIN)

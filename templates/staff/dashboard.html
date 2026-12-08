@@ -1,31 +1,37 @@
 {% extends "base_staff.html" %}
 {% load ui %}
 {% block content %}
-<h1 class="h4 mb-3">Dashboard</h1>
+<div class="page-head"><div><h1 class="page-title">Dashboard</h1><div class="page-sub">Welcome, {{ user.display_name }}.</div></div>
+  {% if user.is_front_desk %}<div class="actions"><a class="btn btn-primary" href="{% url 'staff_book_service' %}">New booking</a></div>{% endif %}</div>
 {% if user.is_admin_role %}
 <div class="row g-3 mb-4">
-  <div class="col-6 col-md-3"><div class="card card-body"><div class="small text-muted">Total appointments</div><div class="h3">{{ total_appointments }}</div></div></div>
-  <div class="col-6 col-md-3"><div class="card card-body"><div class="small text-muted">Active staff</div><div class="h3">{{ active_staff }}</div></div></div>
-  <div class="col-6 col-md-3"><div class="card card-body"><div class="small text-muted">Active services</div><div class="h3">{{ active_services }}</div></div></div>
-  <div class="col-6 col-md-3"><div class="card card-body"><div class="small text-muted">Providers</div><div class="h3">{{ providers }}</div></div></div>
+  <div class="col-6 col-lg-3"><div class="stat"><div class="label">Total appointments</div><div class="value">{{ total_appointments }}</div></div></div>
+  <div class="col-6 col-lg-3"><div class="stat"><div class="label">Active staff</div><div class="value">{{ active_staff }}</div></div></div>
+  <div class="col-6 col-lg-3"><div class="stat"><div class="label">Active services</div><div class="value">{{ active_services }}</div></div></div>
+  <div class="col-6 col-lg-3"><div class="stat"><div class="label">Providers</div><div class="value">{{ providers }}</div></div></div>
 </div>
-<h2 class="h6">Appointments by status</h2>
-<ul class="list-group col-md-4">{% for label, n in by_status %}<li class="list-group-item d-flex justify-content-between">{{ label }}<span class="badge bg-secondary">{{ n }}</span></li>{% endfor %}</ul>
-<p class="text-muted small mt-3">System usage only. Patient details are not shown to the System Admin.</p>
+<div class="panel" style="max-width:420px"><h2 class="panel-title">Appointments by status</h2>
+  {% for label, n in by_status %}<div class="row-card px-0 py-2">{{ label }}<span class="badge bg-secondary">{{ n }}</span></div>{% endfor %}
+  <p class="text-muted small mt-3 mb-0">System usage only. Patient details are not shown to the System Admin.</p></div>
 {% else %}
 <div class="row g-3 mb-4">
-  <div class="col-6 col-md-3"><div class="card card-body"><div class="small text-muted">Today's appointments</div><div class="h3">{{ today_count }}</div></div></div>
-  <div class="col-6 col-md-3"><div class="card card-body"><div class="small text-muted">Pending review</div><div class="h3">{{ pending_count }}</div></div></div>
-  <div class="col-6 col-md-3"><div class="card card-body"><div class="small text-muted">Approved today</div><div class="h3">{{ approved_today }}</div></div></div>
-  <div class="col-6 col-md-3"><div class="card card-body"><div class="small text-muted">{% if user.is_front_desk %}Patients{% else %}My patients{% endif %}</div><div class="h3">{{ patients_count }}</div></div></div>
+  <div class="col-6 col-lg-3"><div class="stat"><div class="label">Today's appointments</div><div class="value">{{ today_count }}</div></div></div>
+  <div class="col-6 col-lg-3"><div class="stat"><div class="label">Pending review</div><div class="value">{{ pending_count }}</div></div></div>
+  <div class="col-6 col-lg-3"><div class="stat"><div class="label">Approved today</div><div class="value">{{ approved_today }}</div></div></div>
+  <div class="col-6 col-lg-3"><div class="stat"><div class="label">{% if user.is_front_desk %}Patients{% else %}My patients{% endif %}</div><div class="value">{{ patients_count }}</div></div></div>
 </div>
-<div class="row g-4">
-  <div class="col-md-6"><h2 class="h6">Today's schedule</h2>
-    <ul class="list-group">{% for a in todays %}<li class="list-group-item d-flex justify-content-between align-items-center gap-2"><span>{{ a.start|time:"g:i A" }} &middot; {{ a.patient.full_name }} <span class="badge bg-{{ a.status|badge }}">{{ a.get_status_display }}</span></span>{% url 'staff_appointment_detail' a.pk as u %}{% include "partials/view_btn.html" with url=u %}</li>
-      {% empty %}<li class="list-group-item text-muted">Nothing scheduled today.</li>{% endfor %}</ul></div>
-  {% if user.is_front_desk %}<div class="col-md-6"><h2 class="h6">Needs review</h2>
-    <ul class="list-group">{% for a in needs_review %}<li class="list-group-item d-flex justify-content-between align-items-center gap-2"><span>{{ a.reference }} &middot; {{ a.patient.full_name }}<br><small class="text-muted">{{ a.start|date:"M j, g:i A" }}</small></span>{% url 'staff_appointment_detail' a.pk as u %}{% include "partials/view_btn.html" with url=u %}</li>
-      {% empty %}<li class="list-group-item text-muted">No pending requests.</li>{% endfor %}</ul></div>{% endif %}
+<div class="row g-3">
+  <div class="col-lg-6"><div class="panel p-0 h-100"><h2 class="panel-title px-3 pt-3 mb-0">Today's schedule</h2>
+    {% for a in todays %}<div class="row-card"><span>{{ a.start|time:"g:i A" }} &middot; {{ a.patient.full_name }} <span class="badge bg-{{ a.status|badge }}">{{ a.get_status_display }}</span></span>{% url 'staff_appointment_detail' a.pk as u %}{% include "partials/view_btn.html" with url=u %}</div>
+    {% empty %}<p class="text-muted px-3 py-3 mb-0">Nothing scheduled today.</p>{% endfor %}</div></div>
+  {% if user.is_front_desk %}
+  <div class="col-lg-6"><div class="panel p-0 h-100"><h2 class="panel-title px-3 pt-3 mb-0">Needs review (pending)</h2>
+    {% for a in needs_review %}<div class="row-card"><span>{{ a.reference }} &middot; {{ a.patient.full_name }}<br><small class="text-muted">{{ a.start|date:"M j, g:i A" }}</small></span>{% url 'staff_appointment_detail' a.pk as u %}{% include "partials/view_btn.html" with url=u %}</div>
+    {% empty %}<p class="text-muted px-3 py-3 mb-0">No pending requests.</p>{% endfor %}</div></div>
+  {% endif %}
+  <div class="col-12"><div class="panel p-0"><h2 class="panel-title px-3 pt-3 mb-0">{% if user.is_front_desk %}Requests waiting for the front desk{% else %}My requests to the front desk{% endif %}</h2>
+    {% for n in open_requests %}<div class="row-card"><span><strong>{{ n.label }}</strong> &middot; {{ n.appointment.reference }} &middot; {{ n.appointment.patient.full_name }}<br><small class="text-muted">{{ n.text|truncatechars:110 }}</small></span>{% url 'staff_appointment_detail' n.appointment_id as u %}{% include "partials/view_btn.html" with url=u %}</div>
+    {% empty %}<p class="text-muted px-3 py-3 mb-0">No open requests.</p>{% endfor %}</div></div>
 </div>
 {% endif %}
 {% endblock %}

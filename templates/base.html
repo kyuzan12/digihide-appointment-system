@@ -19,8 +19,10 @@
     </div>
   </header>
   <main class="container py-4">
-    {% for m in messages %}<div class="alert alert-{% if m.tags == 'error' %}danger{% else %}{{ m.tags|default:'info' }}{% endif %}">{{ m }}</div>{% endfor %}
-    {% block content %}{% endblock %}
+    <div class="{% block width %}page-narrow{% endblock %}">
+      {% for m in messages %}<div class="alert alert-{% if m.tags == 'error' %}danger{% else %}{{ m.tags|default:'info' }}{% endif %}">{{ m }}</div>{% endfor %}
+      {% block content %}{% endblock %}
+    </div>
   </main>
   {% endblock %}
   <script src="{% static 'vendor/bootstrap.bundle.min.js' %}"></script>

@@ -49,6 +49,8 @@ class PatientDetailsForm(BootstrapMixin, forms.Form):
     address = forms.CharField(max_length=255)
     purpose = forms.ChoiceField(label="Purpose of appointment")
     notes = forms.CharField(widget=forms.Textarea(attrs={"rows": 3}), required=False, label="Notes for staff")
+    layout = [["first_name", "middle_name", "last_name"], ["contact_number", "email"], ["sex", "birth_date"],
+              ["address"], ["purpose"], ["notes"]]
 
     def __init__(self, *a, **kw):
         super().__init__(*a, **kw)
@@ -76,6 +78,20 @@ class PatientDetailsForm(BootstrapMixin, forms.Form):
 class StatusCheckForm(BootstrapMixin, forms.Form):
     reference = forms.CharField(max_length=20, label="Reference code", help_text="Example: SS-261208-0001")
     contact_number = forms.CharField(label="Contact number", widget=phone_widget(), validators=[validate_ph_mobile])
+
+    def __init__(self, *a, **kw):
+        super().__init__(*a, **kw)
+        self._style()
+
+
+class FindReferenceForm(BootstrapMixin, forms.Form):
+    """For patients who lost their reference code: prove who they are with details they gave when booking."""
+    first_name = forms.CharField(max_length=80)
+    last_name = forms.CharField(max_length=80)
+    birth_date = forms.DateField(widget=dob_widget(), label="Date of birth", input_formats=[DATE_FORMAT])
+    contact_number = forms.CharField(label="Contact number", widget=phone_widget(), validators=[validate_ph_mobile],
+                                     help_text="The number you used when booking.")
+    layout = [["first_name", "last_name"], ["birth_date", "contact_number"]]
 
     def __init__(self, *a, **kw):
         super().__init__(*a, **kw)
@@ -148,6 +164,10 @@ class ProviderForm(BootstrapMixin, forms.ModelForm):
         from accounts.models import User
         self._style()
         self.fields["services"].widget.attrs["class"] = "form-check-input"
+        self.fields["services"].required = True
+        self.fields["services"].help_text = "The doctor only appears for the services you tick."
+        self.fields["is_head"].label, self.fields["is_active"].label = "Head Doctor", "Active"
+        self.fields["is_head"].help_text = ""
         qs = User.objects.filter(role=User.PROVIDER)
         if self.instance.pk:
             self.fields["user"].disabled = True
@@ -178,8 +198,9 @@ class TimeOffForm(BootstrapMixin, forms.ModelForm):
     class Meta:
         model = TimeOff
         fields = ["start_date", "end_date", "reason"]
-        widgets = {"start_date": forms.DateInput(attrs={"type": "date"}),
-                   "end_date": forms.DateInput(attrs={"type": "date"})}
+        widgets = {
+            "start_date": forms.DateInput(format=DATE_FORMAT, attrs={"class": "js-date", "data-min-today": "1", "autocomplete": "off"}),
+            "end_date": forms.DateInput(format=DATE_FORMAT, attrs={"class": "js-date", "data-min-today": "1", "autocomplete": "off"})}
 
     def __init__(self, *a, **kw):
         super().__init__(*a, **kw)
