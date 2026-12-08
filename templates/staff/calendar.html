@@ -1,0 +1,23 @@
+{% extends "base_staff.html" %}
+{% load ui %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+  <h1 class="h4 mb-0">Week of {{ monday|date:"M j, Y" }}</h1>
+  <div>
+    <a class="btn btn-outline-secondary btn-sm" href="?start={{ prev|date:'Y-m-d' }}&provider={{ prov }}">&larr; Previous</a>
+    <a class="btn btn-outline-secondary btn-sm" href="?provider={{ prov }}">Today</a>
+    <a class="btn btn-outline-secondary btn-sm" href="?start={{ next|date:'Y-m-d' }}&provider={{ prov }}">Next &rarr;</a>
+  </div>
+</div>
+{% if providers %}<form method="get" class="mb-3"><input type="hidden" name="start" value="{{ monday|date:'Y-m-d' }}">
+  <select class="form-select w-auto" name="provider" onchange="this.form.submit()"><option value="">All doctors</option>{% for p in providers %}<option value="{{ p.pk }}" {% if prov == p.pk|stringformat:"s" %}selected{% endif %}>{{ p.name }}</option>{% endfor %}</select></form>{% endif %}
+<div class="row g-3">
+  {% for d, appts in days %}
+  <div class="col-12 col-md-6 col-xl"><div class="card h-100"><div class="card-header py-1 fw-semibold">{{ d|date:"D, M j" }}</div>
+    <ul class="list-group list-group-flush">{% for a in appts %}
+      <li class="list-group-item small"><a href="{% url 'staff_appointment_detail' a.pk %}">{{ a.start|time:"g:i A" }} {{ a.patient.last_name }}</a><br>
+        <span class="text-muted">{{ a.provider.name }}</span> <span class="badge bg-{{ a.status|badge }}">{{ a.get_status_display }}</span></li>
+      {% empty %}<li class="list-group-item small text-muted">No appointments</li>{% endfor %}</ul></div></div>
+  {% endfor %}
+</div>
+{% endblock %}

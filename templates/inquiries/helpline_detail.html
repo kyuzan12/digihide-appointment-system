@@ -1,0 +1,9 @@
+{% extends "base_staff.html" %}
+{% block content %}
+<a href="{% url 'staff_helpline' %}">&larr; Inbox</a>
+<div class="card card-body my-3"><div class="small text-muted">{% if inq.is_anonymous %}Anonymous{% else %}{{ inq.name|default:"No name given" }}{% if inq.contact %} &middot; {{ inq.contact }}{% endif %}{% endif %} &middot; {{ inq.created_at|date:"M j, Y g:i A" }}</div>
+  <p class="mb-0 mt-2">{{ inq.message|linebreaksbr }}</p></div>
+{% if inq.is_replied %}<div class="card card-body bg-light mb-3"><div class="small text-muted">Replied by {{ inq.replied_by.display_name }} on {{ inq.replied_at|date:"M j, Y" }}</div><p class="mb-0">{{ inq.reply|linebreaksbr }}</p></div>{% endif %}
+{% if inq.is_anonymous or not inq.contact %}<p class="text-muted small">No contact details were given, so the reply is only recorded here.</p>{% endif %}
+<form method="post" class="col-md-8">{% csrf_token %}{% include "partials/form.html" %}<button class="btn btn-primary">{% if inq.is_replied %}Update reply{% else %}Send reply{% endif %}</button></form>
+{% endblock %}

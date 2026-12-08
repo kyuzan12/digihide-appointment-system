@@ -1,0 +1,8 @@
+<ol class="list-inline text-center small mb-4">
+  <li class="list-inline-item {% if step_no == 1 %}fw-bold text-primary{% endif %}">1 Service</li> &rsaquo;
+  <li class="list-inline-item {% if step_no == 2 %}fw-bold text-primary{% endif %}">2 Doctor</li> &rsaquo;
+  <li class="list-inline-item {% if step_no == 3 %}fw-bold text-primary{% endif %}">3 Date &amp; time</li> &rsaquo;
+  <li class="list-inline-item {% if step_no == 4 %}fw-bold text-primary{% endif %}">4 Details</li> &rsaquo;
+  <li class="list-inline-item {% if step_no == 5 %}fw-bold text-primary{% endif %}">Review</li>
+</ol>
+{% if staff_mode %}<div class="alert alert-info py-2">Booking for a walk-in / phone patient. It will be approved automatically.</div>{% endif %}

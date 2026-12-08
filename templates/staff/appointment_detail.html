@@ -1,0 +1,35 @@
+{% extends "base_staff.html" %}
+{% load ui %}
+{% block content %}
+<a href="{% url 'staff_appointments' %}">&larr; Appointments</a>
+<div class="d-flex justify-content-between align-items-center my-3"><h1 class="h4 mb-0">{{ appt.reference }}</h1><span class="badge bg-{{ appt.status|badge }} fs-6">{{ appt.get_status_display }}</span></div>
+<div class="row g-4">
+  <div class="col-md-7">
+    <div class="card card-body mb-3"><dl class="row mb-0">
+      <dt class="col-4">Patient</dt><dd class="col-8"><a href="{% url 'staff_patient_detail' appt.patient.pk %}">{{ appt.patient.full_name }}</a></dd>
+      <dt class="col-4">Contact</dt><dd class="col-8">{{ appt.patient.contact_number }}{% if appt.patient.email %} &middot; {{ appt.patient.email }}{% endif %}</dd>
+      <dt class="col-4">Service</dt><dd class="col-8">{{ appt.service.name }}</dd>
+      <dt class="col-4">Doctor</dt><dd class="col-8">{{ appt.provider.name }}</dd>
+      <dt class="col-4">Schedule</dt><dd class="col-8">{{ appt.start|date:"l, F j, Y" }} &middot; {{ appt.start|time:"g:i A" }}</dd>
+      <dt class="col-4">Purpose</dt><dd class="col-8">{{ appt.purpose }}</dd>
+      <dt class="col-4">Notes</dt><dd class="col-8">{{ appt.notes|default:"-" }}</dd>
+      <dt class="col-4">Source</dt><dd class="col-8">{{ appt.get_source_display }}</dd>
+      {% if appt.cancel_reason %}<dt class="col-4">Cancel reason</dt><dd class="col-8">{{ appt.cancel_reason }}</dd>{% endif %}
+    </dl></div>
+    <h2 class="h6">Status history</h2>
+    <ul class="list-group">{% for l in log %}<li class="list-group-item small">{{ l.created_at|date:"M j, Y g:i A" }} &middot; <strong>{{ l.to_status }}</strong> &middot; {% if l.by %}{{ l.by.display_name }}{% else %}{{ l.by_label|default:"system" }}{% endif %}{% if l.note %} &middot; {{ l.note }}{% endif %}</li>{% endfor %}</ul>
+  </div>
+  <div class="col-md-5">
+    <h2 class="h6">Actions</h2>
+    {% if not actions %}<p class="text-muted">No actions available.</p>{% endif %}
+    <div class="d-grid gap-2">
+      {% if 'approved' in actions %}<form method="post" action="{% url 'staff_appointment_action' appt.pk %}">{% csrf_token %}<input type="hidden" name="to" value="approved"><button class="btn btn-success w-100">Approve</button></form>{% endif %}
+      {% if 'rescheduled' in actions %}<a class="btn btn-primary" href="{% url 'staff_appointment_reschedule' appt.pk %}">Reschedule</a>{% endif %}
+      {% if 'completed' in actions %}<form method="post" action="{% url 'staff_appointment_action' appt.pk %}">{% csrf_token %}<input type="hidden" name="to" value="completed"><button class="btn btn-secondary w-100">Mark completed</button></form>{% endif %}
+      {% if 'no_show' in actions %}<form method="post" action="{% url 'staff_appointment_action' appt.pk %}">{% csrf_token %}<input type="hidden" name="to" value="no_show"><button class="btn btn-dark w-100">Mark no-show</button></form>{% endif %}
+      {% if 'cancelled' in actions %}<form method="post" action="{% url 'staff_appointment_action' appt.pk %}" class="border rounded p-2">{% csrf_token %}<input type="hidden" name="to" value="cancelled">
+        <input class="form-control mb-2" name="reason" placeholder="Reason for cancelling (required)" required maxlength="300"><button class="btn btn-outline-danger w-100">Cancel appointment</button></form>{% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

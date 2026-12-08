@@ -1,0 +1,9 @@
+{% extends base_template %}
+{% block content %}
+{% include "booking/_progress.html" %}
+<h1 class="h4">Patient details</h1>
+<form method="post">{% csrf_token %}
+  {% include "partials/form.html" %}
+  <a class="btn btn-outline-secondary" href="{{ urls.schedule }}">Back</a> <button class="btn btn-primary">Review appointment</button>
+</form>
+{% endblock %}

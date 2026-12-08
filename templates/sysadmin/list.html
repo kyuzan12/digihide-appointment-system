@@ -1,0 +1,7 @@
+{% extends "base_staff.html" %}
+{% block content %}
+<div class="d-flex justify-content-between mb-3"><h1 class="h4">{{ label }}s</h1><a class="btn btn-primary" href="{% url new_url %}">Add</a></div>
+<div class="table-responsive"><table class="table table-sm align-middle"><thead><tr>{% for h in headers %}<th>{{ h }}</th>{% endfor %}<th></th></tr></thead>
+  {% for obj, vals in rows %}<tr>{% for v in vals %}<td>{{ v }}</td>{% endfor %}<td><a href="{% url edit_url obj.pk %}">Edit</a></td></tr>
+  {% empty %}<tr><td colspan="9" class="text-muted">Nothing here yet.</td></tr>{% endfor %}</table></div>
+{% endblock %}

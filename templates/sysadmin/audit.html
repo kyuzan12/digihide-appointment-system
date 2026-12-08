@@ -1,0 +1,14 @@
+{% extends "base_staff.html" %}
+{% block content %}
+<h1 class="h4 mb-3">Audit trail</h1>
+<form class="row g-2 mb-3" method="get">
+  <div class="col-md-3"><input class="form-control" name="user" value="{{ user_q }}" placeholder="User"></div>
+  <div class="col-md-3"><input class="form-control" name="action" value="{{ action_q }}" placeholder="Action (e.g. login)"></div>
+  <div class="col-md-3"><input class="form-control" type="date" name="date" value="{{ day }}"></div>
+  <div class="col-md-3"><button class="btn btn-primary w-100">Filter</button></div>
+</form>
+<div class="table-responsive"><table class="table table-sm"><thead><tr><th>When</th><th>User</th><th>Action</th><th>Record</th><th>Detail</th><th>IP</th></tr></thead>
+  {% for e in page %}<tr><td>{{ e.created_at|date:"M j, Y g:i A" }}</td><td>{{ e.username|default:"-" }}</td><td>{{ e.action }}</td><td>{{ e.target }}</td><td>{{ e.detail }}</td><td>{{ e.ip_address|default:"" }}</td></tr>
+  {% empty %}<tr><td colspan="6" class="text-muted">No entries.</td></tr>{% endfor %}</table></div>
+{% include "partials/pager.html" %}
+{% endblock %}

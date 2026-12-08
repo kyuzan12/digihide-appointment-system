@@ -1,0 +1,10 @@
+{% extends "base_staff.html" %}
+{% block content %}
+<h1 class="h4 mb-3">Helpline inbox</h1>
+<ul class="nav nav-pills mb-3"><li class="nav-item"><a class="nav-link {% if show == 'new' %}active{% endif %}" href="?show=new">Unanswered</a></li>
+  <li class="nav-item"><a class="nav-link {% if show == 'replied' %}active{% endif %}" href="?show=replied">Replied</a></li><li class="nav-item"><a class="nav-link {% if show == 'all' %}active{% endif %}" href="?show=all">All</a></li></ul>
+<ul class="list-group">{% for i in page %}<li class="list-group-item"><a href="{% url 'staff_helpline_detail' i.pk %}">{% if i.is_anonymous %}Anonymous{% else %}{{ i.name|default:"(no name)" }}{% endif %}</a>
+  <span class="text-muted small"> &middot; {{ i.created_at|date:"M j, g:i A" }}</span><br>{{ i.message|truncatechars:120 }}</li>
+  {% empty %}<li class="list-group-item text-muted">No messages.</li>{% endfor %}</ul>
+{% include "partials/pager.html" %}
+{% endblock %}

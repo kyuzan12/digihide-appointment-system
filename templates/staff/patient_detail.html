@@ -1,0 +1,14 @@
+{% extends "base_staff.html" %}
+{% load ui %}
+{% block content %}
+<a href="{% url 'staff_patients' %}">&larr; Patients</a>
+<div class="d-flex justify-content-between my-3"><h1 class="h4 mb-0">{{ patient.full_name }}</h1>{% if user.is_front_desk %}<a class="btn btn-outline-primary btn-sm" href="{% url 'staff_patient_edit' patient.pk %}">Edit</a>{% endif %}</div>
+<div class="card card-body mb-3"><dl class="row mb-0">
+  <dt class="col-4 col-md-2">Contact</dt><dd class="col-8 col-md-10">{{ patient.contact_number }}{% if patient.email %} &middot; {{ patient.email }}{% endif %}</dd>
+  <dt class="col-4 col-md-2">Sex</dt><dd class="col-8 col-md-10">{{ patient.get_sex_display }}</dd>
+  <dt class="col-4 col-md-2">Birth date</dt><dd class="col-8 col-md-10">{{ patient.birth_date|date:"F j, Y" }}</dd>
+  <dt class="col-4 col-md-2">Address</dt><dd class="col-8 col-md-10">{{ patient.address }}</dd></dl></div>
+<h2 class="h6">Appointment history</h2>
+<ul class="list-group">{% for a in history %}<li class="list-group-item d-flex justify-content-between"><span><a href="{% url 'staff_appointment_detail' a.pk %}">{{ a.reference }}</a> &middot; {{ a.service.name }} &middot; {{ a.start|date:"M j, Y g:i A" }}</span><span class="badge bg-{{ a.status|badge }}">{{ a.get_status_display }}</span></li>
+  {% empty %}<li class="list-group-item text-muted">No appointments.</li>{% endfor %}</ul>
+{% endblock %}

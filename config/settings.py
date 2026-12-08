@@ -30,7 +30,8 @@ SECRET_KEY = os.environ["SECRET_KEY"]
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = os.environ.get("DEBUG") == "True"
 
-ALLOWED_HOSTS = ["localhost", "127.0.0.1"]
+ALLOWED_HOSTS = [h.strip() for h in os.environ.get("ALLOWED_HOSTS", "localhost,127.0.0.1").split(",") if h.strip()]
+CSRF_TRUSTED_ORIGINS = [o.strip() for o in os.environ.get("CSRF_TRUSTED_ORIGINS", "").split(",") if o.strip()]
 
 
 # Application definition
@@ -44,6 +45,10 @@ INSTALLED_APPS = [
     'django.contrib.staticfiles',
     'django_htmx',
     'core',
+    'accounts',
+    'audit',
+    'scheduling',
+    'inquiries',
 ]
 
 MIDDLEWARE = [
@@ -135,8 +140,34 @@ STATIC_ROOT = BASE_DIR / 'staticfiles'
 # Email
 # https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration
 
+# Console backend for development; change when real email is set up.
 MAILERS = {
     'default': {
         'BACKEND': 'django.core.mail.backends.console.EmailBackend',
     },
 }
+
+
+# ---------------------------------------------------------------------------
+# Appointment system settings
+# ---------------------------------------------------------------------------
+AUTH_USER_MODEL = 'accounts.User'
+LOGIN_URL = 'accounts:login'
+LOGIN_REDIRECT_URL = 'staff_dashboard'
+LOGOUT_REDIRECT_URL = 'home'
+
+# Every appointment slot has the same length so slots line up across providers.
+APPOINTMENT_SLOT_MINUTES = 30
+BOOKING_MIN_LEAD_HOURS = 2        # earliest bookable time = now + this many hours
+BOOKING_MAX_DAYS_AHEAD = 60       # furthest bookable date
+
+# Status-check lookups: max attempts per IP within the window (seconds)
+STATUS_CHECK_MAX_ATTEMPTS = 10
+STATUS_CHECK_WINDOW_SECONDS = 15 * 60
+
+
+# Hardened cookies/HTTPS only when DEBUG is off (production behind Nginx / Cloudflare Tunnel)
+if not DEBUG:
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')

@@ -1,0 +1,25 @@
+{% extends base_template %}
+{% block content %}
+{% include "booking/_progress.html" %}
+<h1 class="h4">What service do you need?</h1>
+<form method="post">{% csrf_token %}
+  <div class="accordion mb-3" id="cats">
+    {% for cat, svcs in categories %}
+    <div class="accordion-item">
+      <h2 class="accordion-header"><button class="accordion-button {% if not forloop.first %}collapsed{% endif %}" type="button" data-bs-toggle="collapse" data-bs-target="#c{{ cat.pk }}">{{ cat.name }}</button></h2>
+      <div id="c{{ cat.pk }}" class="accordion-collapse collapse {% if forloop.first %}show{% endif %}" data-bs-parent="#cats">
+        <div class="accordion-body">
+          {% if cat.description %}<p class="text-muted small">{{ cat.description }}</p>{% endif %}
+          {% for s in svcs %}
+          <div class="form-check mb-2"><input class="form-check-input" type="radio" name="service" id="s{{ s.pk }}" value="{{ s.pk }}" {% if s.pk == selected %}checked{% endif %} required>
+            <label class="form-check-label" for="s{{ s.pk }}">{{ s.name }}</label></div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+    {% empty %}<p class="text-muted">No services are available yet.</p>
+    {% endfor %}
+  </div>
+  <button class="btn btn-primary w-100">Continue</button>
+</form>
+{% endblock %}

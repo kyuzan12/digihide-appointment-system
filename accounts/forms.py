@@ -1,0 +1,74 @@
+from django import forms
+from django.contrib.auth.forms import AuthenticationForm
+from django.contrib.auth.password_validation import validate_password
+
+from .models import User
+
+
+class BootstrapMixin:
+    def _style(self):
+        for f in self.fields.values():
+            w = f.widget
+            if isinstance(w, forms.CheckboxInput):
+                w.attrs["class"] = "form-check-input"
+            elif isinstance(w, forms.Select):
+                w.attrs["class"] = "form-select"
+            else:
+                w.attrs["class"] = "form-control"
+
+
+class StaffLoginForm(BootstrapMixin, AuthenticationForm):
+    def __init__(self, *a, **kw):
+        super().__init__(*a, **kw)
+        self._style()
+
+
+class StaffCreateForm(BootstrapMixin, forms.ModelForm):
+    password = forms.CharField(widget=forms.PasswordInput, help_text="At least 8 characters.")
+
+    class Meta:
+        model = User
+        fields = ["username", "first_name", "last_name", "email", "role", "is_active"]
+
+    def __init__(self, *a, **kw):
+        super().__init__(*a, **kw)
+        self._style()
+
+    def clean_password(self):
+        pw = self.cleaned_data["password"]
+        validate_password(pw)
+        return pw
+
+    def save(self, commit=True):
+        user = super().save(commit=False)
+        user.set_password(self.cleaned_data["password"])
+        if commit:
+            user.save()
+        return user
+
+
+class StaffEditForm(BootstrapMixin, forms.ModelForm):
+    new_password = forms.CharField(widget=forms.PasswordInput, required=False,
+                                   help_text="Leave blank to keep the current password.")
+
+    class Meta:
+        model = User
+        fields = ["first_name", "last_name", "email", "role", "is_active"]
+
+    def __init__(self, *a, **kw):
+        super().__init__(*a, **kw)
+        self._style()
+
+    def clean_new_password(self):
+        pw = self.cleaned_data["new_password"]
+        if pw:
+            validate_password(pw)
+        return pw
+
+    def save(self, commit=True):
+        user = super().save(commit=False)
+        if self.cleaned_data.get("new_password"):
+            user.set_password(self.cleaned_data["new_password"])
+        if commit:
+            user.save()
+        return user

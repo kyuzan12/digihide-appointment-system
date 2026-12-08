@@ -1,0 +1,9 @@
+{% extends "base_staff.html" %}
+{% block content %}
+<h1 class="h4 mb-3">Patient records</h1>
+<form class="mb-3" method="get"><div class="input-group"><input class="form-control" name="q" value="{{ q }}" placeholder="Search name or contact number"><button class="btn btn-primary">Search</button></div></form>
+<div class="table-responsive"><table class="table table-hover"><thead><tr><th>Name</th><th>Contact</th><th>Sex</th><th>Birth date</th></tr></thead>
+  {% for p in page %}<tr><td><a href="{% url 'staff_patient_detail' p.pk %}">{{ p.full_name }}</a></td><td>{{ p.contact_number }}</td><td>{{ p.get_sex_display }}</td><td>{{ p.birth_date|date:"M j, Y" }}</td></tr>
+  {% empty %}<tr><td colspan="4" class="text-muted">No patients found.</td></tr>{% endfor %}</table></div>
+{% include "partials/pager.html" %}
+{% endblock %}

@@ -1,0 +1,31 @@
+{% extends "base_staff.html" %}
+{% load ui %}
+{% block content %}
+<h1 class="h4 mb-3">Dashboard</h1>
+{% if user.is_admin_role %}
+<div class="row g-3 mb-4">
+  <div class="col-6 col-md-3"><div class="card card-body"><div class="small text-muted">Total appointments</div><div class="h3">{{ total_appointments }}</div></div></div>
+  <div class="col-6 col-md-3"><div class="card card-body"><div class="small text-muted">Active staff</div><div class="h3">{{ active_staff }}</div></div></div>
+  <div class="col-6 col-md-3"><div class="card card-body"><div class="small text-muted">Active services</div><div class="h3">{{ active_services }}</div></div></div>
+  <div class="col-6 col-md-3"><div class="card card-body"><div class="small text-muted">Providers</div><div class="h3">{{ providers }}</div></div></div>
+</div>
+<h2 class="h6">Appointments by status</h2>
+<ul class="list-group col-md-4">{% for label, n in by_status %}<li class="list-group-item d-flex justify-content-between">{{ label }}<span class="badge bg-secondary">{{ n }}</span></li>{% endfor %}</ul>
+<p class="text-muted small mt-3">System usage only. Patient details are not shown to the System Admin.</p>
+{% else %}
+<div class="row g-3 mb-4">
+  <div class="col-6 col-md-3"><div class="card card-body"><div class="small text-muted">Today's appointments</div><div class="h3">{{ today_count }}</div></div></div>
+  <div class="col-6 col-md-3"><div class="card card-body"><div class="small text-muted">Pending review</div><div class="h3">{{ pending_count }}</div></div></div>
+  <div class="col-6 col-md-3"><div class="card card-body"><div class="small text-muted">Approved today</div><div class="h3">{{ approved_today }}</div></div></div>
+  <div class="col-6 col-md-3"><div class="card card-body"><div class="small text-muted">{% if user.is_front_desk %}Patients{% else %}My patients{% endif %}</div><div class="h3">{{ patients_count }}</div></div></div>
+</div>
+<div class="row g-4">
+  <div class="col-md-6"><h2 class="h6">Today's schedule</h2>
+    <ul class="list-group">{% for a in todays %}<li class="list-group-item"><a href="{% url 'staff_appointment_detail' a.pk %}">{{ a.start|time:"g:i A" }} &middot; {{ a.patient.full_name }}</a> <span class="badge bg-{{ a.status|badge }}">{{ a.get_status_display }}</span></li>
+      {% empty %}<li class="list-group-item text-muted">Nothing scheduled today.</li>{% endfor %}</ul></div>
+  {% if user.is_front_desk %}<div class="col-md-6"><h2 class="h6">Needs review</h2>
+    <ul class="list-group">{% for a in needs_review %}<li class="list-group-item"><a href="{% url 'staff_appointment_detail' a.pk %}">{{ a.reference }} &middot; {{ a.patient.full_name }}</a><br><small class="text-muted">{{ a.start|date:"M j, g:i A" }}</small></li>
+      {% empty %}<li class="list-group-item text-muted">No pending requests.</li>{% endfor %}</ul></div>{% endif %}
+</div>
+{% endif %}
+{% endblock %}

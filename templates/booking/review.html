@@ -1,0 +1,16 @@
+{% extends base_template %}
+{% block content %}
+{% include "booking/_progress.html" %}
+<h1 class="h4">Review appointment</h1>
+<div class="card mb-3"><div class="card-body">
+  <h2 class="h6 d-flex justify-content-between">Service <a href="{{ urls.service }}" class="small">Edit</a></h2>
+  <p>{{ service.name }}<br>{% if provider %}{{ provider.name }}{% else %}Any available doctor{% endif %}</p>
+  <h2 class="h6 d-flex justify-content-between">Schedule <a href="{{ urls.schedule }}" class="small">Edit</a></h2>
+  <p>{{ start|date:"l, F j, Y" }} at {{ start|time:"g:i A" }}</p>
+  <h2 class="h6 d-flex justify-content-between">Patient <a href="{{ urls.details }}" class="small">Edit</a></h2>
+  <p>{{ d.first_name }} {{ d.middle_name }} {{ d.last_name }}<br>{{ d.contact_number }}{% if d.email %} &middot; {{ d.email }}{% endif %}<br>
+     {{ d.sex|title }} &middot; Born {{ d.birth_date|date:"F j, Y" }}<br>{{ d.address }}</p>
+  <h2 class="h6">Purpose</h2><p class="mb-0">{{ d.purpose }}{% if d.notes %}<br><span class="text-muted">{{ d.notes }}</span>{% endif %}</p>
+</div></div>
+<form method="post">{% csrf_token %}<button class="btn btn-success w-100">Submit appointment</button></form>
+{% endblock %}

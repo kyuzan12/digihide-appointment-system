@@ -1,0 +1,22 @@
+{% extends "base_staff.html" %}
+{% block content %}
+<h1 class="h4">Doctor availability</h1>
+{% if not provider %}<p class="text-muted">No providers available.</p>{% else %}
+{% if providers %}<form method="get" class="mb-3"><select class="form-select w-auto" name="provider" onchange="this.form.submit()">{% for p in providers %}<option value="{{ p.pk }}" {% if p.pk == provider.pk %}selected{% endif %}>{{ p.name }}</option>{% endfor %}</select></form>
+{% else %}<p class="text-muted">{{ provider.name }}</p>{% endif %}
+<div class="row g-4">
+  <div class="col-md-6"><h2 class="h6">Weekly working hours</h2>
+    <ul class="list-group mb-3">{% for h in hours %}<li class="list-group-item d-flex justify-content-between align-items-center">{{ h.get_weekday_display }} {{ h.start_time|time:"g:i A" }} - {{ h.end_time|time:"g:i A" }}
+      <form method="post">{% csrf_token %}<input type="hidden" name="action" value="del_hours"><input type="hidden" name="id" value="{{ h.pk }}"><input type="hidden" name="provider" value="{{ provider.pk }}"><button class="btn btn-sm btn-outline-danger">Remove</button></form></li>
+      {% empty %}<li class="list-group-item text-muted">No working hours yet. Patients cannot book until you add some.</li>{% endfor %}</ul>
+    <form method="post" class="card card-body">{% csrf_token %}<input type="hidden" name="action" value="add_hours"><input type="hidden" name="provider" value="{{ provider.pk }}">
+      {% include "partials/form.html" with form=hours_form %}<button class="btn btn-primary">Add hours</button></form></div>
+  <div class="col-md-6"><h2 class="h6">Time off</h2>
+    <ul class="list-group mb-3">{% for t in time_off %}<li class="list-group-item d-flex justify-content-between align-items-center">{{ t.start_date|date:"M j, Y" }} - {{ t.end_date|date:"M j, Y" }} {{ t.reason }}
+      <form method="post">{% csrf_token %}<input type="hidden" name="action" value="del_off"><input type="hidden" name="id" value="{{ t.pk }}"><input type="hidden" name="provider" value="{{ provider.pk }}"><button class="btn btn-sm btn-outline-danger">Remove</button></form></li>
+      {% empty %}<li class="list-group-item text-muted">No time off scheduled.</li>{% endfor %}</ul>
+    <form method="post" class="card card-body">{% csrf_token %}<input type="hidden" name="action" value="add_off"><input type="hidden" name="provider" value="{{ provider.pk }}">
+      {% include "partials/form.html" with form=off_form %}<button class="btn btn-primary">Add time off</button></form>
+    <p class="small text-muted mt-2">Adding time off does not cancel existing appointments. Reschedule them from the Appointments page.</p></div>
+</div>{% endif %}
+{% endblock %}
