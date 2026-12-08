@@ -9,6 +9,6 @@
   <dt class="col-4 col-md-2">Birth date</dt><dd class="col-8 col-md-10">{{ patient.birth_date|date:"F j, Y" }}</dd>
   <dt class="col-4 col-md-2">Address</dt><dd class="col-8 col-md-10">{{ patient.address }}</dd></dl></div>
 <h2 class="h6">Appointment history</h2>
-<ul class="list-group">{% for a in history %}<li class="list-group-item d-flex justify-content-between"><span><a href="{% url 'staff_appointment_detail' a.pk %}">{{ a.reference }}</a> &middot; {{ a.service.name }} &middot; {{ a.start|date:"M j, Y g:i A" }}</span><span class="badge bg-{{ a.status|badge }}">{{ a.get_status_display }}</span></li>
+<ul class="list-group">{% for a in history %}<li class="list-group-item d-flex justify-content-between align-items-center gap-2"><span>{{ a.reference }} &middot; {{ a.service.name }} &middot; {{ a.start|date:"M j, Y g:i A" }}</span><span><span class="badge bg-{{ a.status|badge }} me-2">{{ a.get_status_display }}</span>{% url 'staff_appointment_detail' a.pk as u %}{% include "partials/view_btn.html" with url=u %}</span></li>
   {% empty %}<li class="list-group-item text-muted">No appointments.</li>{% endfor %}</ul>
 {% endblock %}

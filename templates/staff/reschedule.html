@@ -7,7 +7,7 @@
     <select class="form-select" name="provider" id="provider" hx-get="{% url 'staff_reschedule_slots' appt.pk %}" hx-trigger="change" hx-target="#slots" hx-include="#date">
       {% for p in providers %}<option value="{{ p.pk }}" {% if p.pk == appt.provider_id %}selected{% endif %}>{{ p.name }}</option>{% endfor %}</select></div>
   <div class="mb-3"><label class="form-label">New date</label>
-    <input class="form-control" type="date" id="date" name="date" min="{{ min_date }}" max="{{ max_date }}" hx-get="{% url 'staff_reschedule_slots' appt.pk %}" hx-trigger="change" hx-target="#slots" hx-include="#provider"></div>
+    <input class="form-control js-date" id="date" name="date" autocomplete="off" data-min="{{ min_date }}" data-max="{{ max_date }}" data-no-weekends="1" placeholder="Click to choose a date" hx-get="{% url 'staff_reschedule_slots' appt.pk %}" hx-trigger="change" hx-target="#slots" hx-include="#provider"></div>
   <div id="slots" class="mb-3"><p class="text-muted">Choose a date to see available times.</p></div>
   <div class="mb-3"><label class="form-label">Reason (optional)</label><input class="form-control" name="reason" maxlength="300"></div>
   <button class="btn btn-primary">Reschedule</button> <a class="btn btn-outline-secondary" href="{% url 'staff_appointment_detail' appt.pk %}">Cancel</a>

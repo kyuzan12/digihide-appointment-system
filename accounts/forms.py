@@ -9,12 +9,14 @@ class BootstrapMixin:
     def _style(self):
         for f in self.fields.values():
             w = f.widget
+            extra = w.attrs.get("class", "")
             if isinstance(w, forms.CheckboxInput):
-                w.attrs["class"] = "form-check-input"
+                base = "form-check-input"
             elif isinstance(w, forms.Select):
-                w.attrs["class"] = "form-select"
+                base = "form-select"
             else:
-                w.attrs["class"] = "form-control"
+                base = "form-control"
+            w.attrs["class"] = f"{base} {extra}".strip()
 
 
 class StaffLoginForm(BootstrapMixin, AuthenticationForm):

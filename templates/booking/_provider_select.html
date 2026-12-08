@@ -1,0 +1,4 @@
+<select class="form-select" name="provider" required>
+  <option value="any" {% if current == 'any' %}selected{% endif %}>Any available doctor</option>
+  {% for p in providers %}<option value="{{ p.pk }}" {% if current == p.pk|stringformat:"s" %}selected{% endif %}>{{ p.name }}{% if p.specialty %} ({{ p.specialty }}){% endif %}</option>{% endfor %}
+</select>

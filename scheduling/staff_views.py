@@ -1,4 +1,6 @@
 """Staff side: dashboard, appointments, calendar, availability, patient records."""
+import calendar as pycal
+from collections import Counter
 from datetime import date, datetime, timedelta
 
 from django.contrib import messages
@@ -130,30 +132,74 @@ def reschedule_slots(request, pk):
     try:
         day = date.fromisoformat(request.GET.get("date", ""))
     except ValueError:
-        return render(request, "booking/_slots.html", {"slots": [], "error": "Choose a date."})
+        return render(request, "booking/_slots.html", {"morning": [], "afternoon": [], "error": "Choose a date."})
     prov = svc.eligible_providers(appt.service).filter(pk=request.GET.get("provider")).first() or appt.provider
-    return render(request, "booking/_slots.html", {"slots": svc.provider_slots(prov, day, exclude_appointment=appt, staff=True), "day": day})
+    morning, afternoon = svc.group_slots(svc.provider_slots(prov, day, exclude_appointment=appt, staff=True))
+    return render(request, "booking/_slots.html", {"morning": morning, "afternoon": afternoon, "day": day})
 
 
 @role_required(FRONT, PROV)
 def calendar_view(request):
+    """Month calendar (default) or week view. Clicking a day lists that day's appointments in time order."""
+    today = timezone.localdate()
+    view = "week" if request.GET.get("view") == "week" else "month"
     try:
-        anchor = date.fromisoformat(request.GET.get("start", ""))
+        selected = date.fromisoformat(request.GET.get("day", ""))
     except ValueError:
-        anchor = timezone.localdate()
-    monday = anchor - timedelta(days=anchor.weekday())
-    qs = _scoped_appointments(request.user).filter(start__date__gte=monday, start__date__lt=monday + timedelta(days=7)) \
-        .exclude(status=Appointment.CANCELLED)
+        selected = None
     prov = request.GET.get("provider", "")
+
+    if view == "week":
+        try:
+            anchor = date.fromisoformat(request.GET.get("start", ""))
+        except ValueError:
+            anchor = selected or today
+        first = anchor - timedelta(days=(anchor.weekday() + 1) % 7)       # weeks start on Sunday
+        grid = [[first + timedelta(days=i) for i in range(7)]]
+        nav = {"prev": (first - timedelta(days=7)).isoformat(), "next": (first + timedelta(days=7)).isoformat(),
+               "today": today.isoformat(), "param": "start", "label": f"Week of {first:%b} {first.day}, {first.year}"}
+        month_no = first.month
+    else:
+        try:
+            y, m = (int(x) for x in request.GET.get("month", "").split("-"))
+            anchor = date(y, m, 1)
+        except ValueError:
+            anchor = (selected or today).replace(day=1)
+        grid = pycal.Calendar(firstweekday=6).monthdatescalendar(anchor.year, anchor.month)
+        prev_m = (anchor - timedelta(days=1)).replace(day=1)
+        next_m = (anchor + timedelta(days=32)).replace(day=1)
+        nav = {"prev": prev_m.strftime("%Y-%m"), "next": next_m.strftime("%Y-%m"), "today": today.strftime("%Y-%m"),
+               "param": "month", "label": anchor.strftime("%B %Y")}
+        month_no = anchor.month
+
+    lo, hi = grid[0][0], grid[-1][-1]
+    qs = _scoped_appointments(request.user).filter(start__date__gte=lo, start__date__lte=hi).exclude(status=Appointment.CANCELLED)
     if request.user.is_front_desk and prov.isdigit():
         qs = qs.filter(provider_id=int(prov))
-    days = []
-    for i in range(7):
-        d = monday + timedelta(days=i)
-        days.append((d, [a for a in qs.order_by("start") if timezone.localtime(a.start).date() == d]))
+    by_day = {}
+    for a in qs.order_by("start"):
+        by_day.setdefault(timezone.localtime(a.start).date(), []).append(a)
+
+    weeks = [[{"date": d, "in_month": d.month == month_no, "is_today": d == today, "is_selected": d == selected,
+               "appts": by_day.get(d, [])[:3], "count": len(by_day.get(d, [])), "more": max(0, len(by_day.get(d, [])) - 3)}
+              for d in week] for week in grid]
+
+    day_appts, step = [], svc.slot_delta()
+    if selected:
+        day_appts = by_day.get(selected) if (lo <= selected <= hi) else list(
+            _scoped_appointments(request.user).filter(start__date=selected).exclude(status=Appointment.CANCELLED).order_by("start"))
+        day_appts = day_appts or []
+        seen = Counter((a.provider_id, a.start) for a in day_appts if a.is_active)
+        for a in day_appts:
+            a.end = a.start + step
+            a.overlap = a.is_active and seen[(a.provider_id, a.start)] > 1
     return render(request, "staff/calendar.html", {
-        "days": days, "monday": monday, "prev": monday - timedelta(days=7), "next": monday + timedelta(days=7),
-        "providers": Provider.objects.filter(is_active=True) if request.user.is_front_desk else [], "prov": prov})
+        "view": view, "weeks": weeks, "nav": nav, "selected": selected, "day_appts": day_appts,
+        "has_overlap": any(getattr(a, "overlap", False) for a in day_appts),
+        "providers": Provider.objects.filter(is_active=True) if request.user.is_front_desk else [], "prov": prov,
+        "weekdays": ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
+        "month_value": anchor.strftime("%Y-%m") if view == "month" else (selected or today).strftime("%Y-%m"),
+        "week_start": grid[0][0].isoformat()})
 
 
 @role_required(FRONT, PROV)

@@ -26,6 +26,8 @@ urlpatterns += [
     path("book/doctor/", _front(b.book_doctor), {"staff": True}, name="staff_book_doctor"),
     path("book/schedule/", _front(b.book_schedule), {"staff": True}, name="staff_book_schedule"),
     path("book/schedule/slots/", _front(b.book_slots), {"staff": True}, name="staff_book_slots"),
+    path("book/edit/<str:part>/", _front(b.book_edit), {"staff": True}, name="staff_book_edit"),
+    path("book/edit-providers/", _front(b.book_edit_providers), {"staff": True}, name="staff_book_edit_providers"),
     path("book/details/", _front(b.book_details), {"staff": True}, name="staff_book_details"),
     path("book/review/", _front(b.book_review), {"staff": True}, name="staff_book_review"),
 ]

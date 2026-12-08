@@ -1,23 +1,46 @@
 {% extends "base_staff.html" %}
 {% load ui %}
 {% block content %}
-<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
-  <h1 class="h4 mb-0">Week of {{ monday|date:"M j, Y" }}</h1>
-  <div>
-    <a class="btn btn-outline-secondary btn-sm" href="?start={{ prev|date:'Y-m-d' }}&provider={{ prov }}">&larr; Previous</a>
-    <a class="btn btn-outline-secondary btn-sm" href="?provider={{ prov }}">Today</a>
-    <a class="btn btn-outline-secondary btn-sm" href="?start={{ next|date:'Y-m-d' }}&provider={{ prov }}">Next &rarr;</a>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <h1 class="h4 mb-0">{{ nav.label }}</h1>
+  <div class="d-flex flex-wrap gap-2">
+    <div class="btn-group btn-group-sm">
+      <a class="btn {% if view == 'month' %}btn-primary{% else %}btn-outline-primary{% endif %}" href="?view=month&month={{ month_value }}&provider={{ prov }}{% if selected %}&day={{ selected|date:'Y-m-d' }}{% endif %}">Month</a>
+      <a class="btn {% if view == 'week' %}btn-primary{% else %}btn-outline-primary{% endif %}" href="?view=week&start={{ week_start }}&provider={{ prov }}{% if selected %}&day={{ selected|date:'Y-m-d' }}{% endif %}">Week</a>
+    </div>
+    <div class="btn-group btn-group-sm">
+      <a class="btn btn-outline-secondary" href="?view={{ view }}&{{ nav.param }}={{ nav.prev }}&provider={{ prov }}">&larr; Previous</a>
+      <a class="btn btn-outline-secondary" href="?view={{ view }}&{{ nav.param }}={{ nav.today }}&provider={{ prov }}">Today</a>
+      <a class="btn btn-outline-secondary" href="?view={{ view }}&{{ nav.param }}={{ nav.next }}&provider={{ prov }}">Next &rarr;</a>
+    </div>
   </div>
 </div>
-{% if providers %}<form method="get" class="mb-3"><input type="hidden" name="start" value="{{ monday|date:'Y-m-d' }}">
+{% if providers %}<form method="get" class="mb-3"><input type="hidden" name="view" value="{{ view }}">{% if view == 'month' %}<input type="hidden" name="month" value="{{ month_value }}">{% else %}<input type="hidden" name="start" value="{{ week_start }}">{% endif %}
   <select class="form-select w-auto" name="provider" onchange="this.form.submit()"><option value="">All doctors</option>{% for p in providers %}<option value="{{ p.pk }}" {% if prov == p.pk|stringformat:"s" %}selected{% endif %}>{{ p.name }}</option>{% endfor %}</select></form>{% endif %}
-<div class="row g-3">
-  {% for d, appts in days %}
-  <div class="col-12 col-md-6 col-xl"><div class="card h-100"><div class="card-header py-1 fw-semibold">{{ d|date:"D, M j" }}</div>
-    <ul class="list-group list-group-flush">{% for a in appts %}
-      <li class="list-group-item small"><a href="{% url 'staff_appointment_detail' a.pk %}">{{ a.start|time:"g:i A" }} {{ a.patient.last_name }}</a><br>
-        <span class="text-muted">{{ a.provider.name }}</span> <span class="badge bg-{{ a.status|badge }}">{{ a.get_status_display }}</span></li>
-      {% empty %}<li class="list-group-item small text-muted">No appointments</li>{% endfor %}</ul></div></div>
-  {% endfor %}
-</div>
+
+<div class="table-responsive"><table class="table cal mb-3 {% if view == 'week' %}cal-week{% endif %}">
+  <thead><tr>{% for w in weekdays %}<th>{{ w }}</th>{% endfor %}</tr></thead>
+  <tbody>{% for week in weeks %}<tr>{% for c in week %}
+    <td class="{% if not c.in_month and view == 'month' %}out{% endif %} {% if c.is_today %}today{% endif %} {% if c.is_selected %}selected{% endif %}">
+      <a class="daynum" href="?view={{ view }}&{{ nav.param }}={% if view == 'month' %}{{ month_value }}{% else %}{{ week_start }}{% endif %}&day={{ c.date|date:'Y-m-d' }}&provider={{ prov }}">{{ c.date.day }}</a>
+      {% for a in c.appts %}<span class="chip chip-{{ a.status }}">{{ a.start|time:"g:i A" }} {{ a.patient.last_name }}</span>{% endfor %}
+      {% if c.more %}<span class="small text-muted">+{{ c.more }} more</span>{% endif %}
+    </td>{% endfor %}</tr>{% endfor %}</tbody>
+</table></div>
+
+{% if selected %}
+<div class="card"><div class="card-body">
+  <h2 class="h5">{{ selected|date:"l, F j, Y" }}</h2>
+  {% if has_overlap %}<div class="alert alert-danger py-2">Warning: some appointments overlap for the same doctor. Please reschedule one of them.</div>
+  {% elif day_appts %}<div class="small text-success mb-2">No overlapping appointments for any doctor on this day.</div>{% endif %}
+  <div class="table-responsive"><table class="table table-sm align-middle mb-0">
+    <thead><tr><th>Time</th><th>Patient</th><th>Service</th><th>Doctor</th><th>Status</th><th class="text-end">Details</th></tr></thead>
+    {% for a in day_appts %}<tr>
+      <td class="text-nowrap">{{ a.start|time:"g:i A" }} - {{ a.end|time:"g:i A" }}</td><td>{{ a.patient.full_name }}</td><td>{{ a.service.name }}</td><td>{{ a.provider.name }}</td>
+      <td><span class="badge bg-{{ a.status|badge }}">{{ a.get_status_display }}</span>{% if a.overlap %} <span class="badge bg-danger">Overlap</span>{% endif %}</td>
+      <td class="text-end">{% url 'staff_appointment_detail' a.pk as u %}{% include "partials/view_btn.html" with url=u %}</td></tr>
+    {% empty %}<tr><td colspan="6" class="text-muted">No appointments on this day.</td></tr>{% endfor %}
+  </table></div>
+</div></div>
+{% else %}<p class="text-muted">Click a date to see that day's appointments in order.</p>{% endif %}
 {% endblock %}

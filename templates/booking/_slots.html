@@ -1,10 +1,15 @@
-{% if error %}<p class="text-muted">{{ error }}</p>
-{% elif slots %}
-<p class="mb-2 fw-semibold">Available times on {{ day|date:"l, F j, Y" }}</p>
-<div class="row g-2">
-  {% for s in slots %}
-  <div class="col-4 col-md-3"><input type="radio" class="btn-check" name="start" id="t{{ forloop.counter }}" value="{{ s|date:'c' }}" required>
-    <label class="btn btn-outline-primary w-100" for="t{{ forloop.counter }}">{{ s|time:"g:i A" }}</label></div>
-  {% endfor %}
-</div>
-{% else %}<div class="alert alert-warning">No available times on this date. Please choose another date.</div>{% endif %}
+{% if error %}<p class="text-muted mb-0">{{ error }}</p>
+{% elif morning or afternoon %}
+<p class="mb-0 fw-semibold">Available times on {{ day|date:"l, F j, Y" }}</p>
+{% if morning %}<div class="slot-group-title">Morning</div>
+<div class="slot-grid">{% for s in morning %}
+  <div><input type="radio" class="btn-check" name="start" id="t{{ s|date:'Hi' }}" value="{{ s|date:'c' }}" {% if selected and s == selected %}checked{% endif %} required>
+  <label class="btn btn-outline-primary w-100" for="t{{ s|date:'Hi' }}">{{ s|time:"g:i A" }}</label></div>{% endfor %}
+</div>{% endif %}
+{% if afternoon %}<div class="slot-group-title">Afternoon</div>
+<div class="slot-grid">{% for s in afternoon %}
+  <div><input type="radio" class="btn-check" name="start" id="t{{ s|date:'Hi' }}" value="{{ s|date:'c' }}" {% if selected and s == selected %}checked{% endif %} required>
+  <label class="btn btn-outline-primary w-100" for="t{{ s|date:'Hi' }}">{{ s|time:"g:i A" }}</label></div>{% endfor %}
+</div>{% endif %}
+{% elif day %}<div class="alert alert-warning mb-0">No available times on this date. Please choose another date.</div>
+{% else %}<p class="text-muted mb-0">Choose a date to see available times.</p>{% endif %}

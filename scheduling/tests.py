@@ -9,7 +9,15 @@ from django.utils import timezone
 from accounts.models import User
 from inquiries.models import Inquiry
 from . import services as svc
-from .models import Appointment, Patient, Provider, Service, ServiceCategory, WorkingHours
+from .models import Appointment, AppointmentPurpose, Patient, Provider, Service, ServiceCategory, WorkingHours
+
+
+def next_weekday(offset):
+    """First Monday-Friday date at least `offset` days from today (weekends are closed for booking)."""
+    d = timezone.localdate() + timedelta(days=offset)
+    while d.weekday() >= 5:
+        d += timedelta(days=1)
+    return d
 
 
 def pdata():
@@ -20,6 +28,8 @@ def pdata():
 
 
 def make_world():
+    for n in ("Check-up", "Other"):
+        AppointmentPurpose.objects.get_or_create(name=n)
     cat = ServiceCategory.objects.create(name="Consultation")
     service = Service.objects.create(category=cat, name="General Consultation")
     users = {r: User.objects.create_user(r, password="pw-12345-x", role=r, first_name=r.title())
@@ -35,7 +45,7 @@ def make_world():
     return service, users, docs
 
 
-PATIENT = dict(first_name="Ana", middle_name="", last_name="Cruz", contact_number="0917 123 4567",
+PATIENT = dict(first_name="Ana", middle_name="", last_name="Cruz", contact_number="09171234567",
                email="", sex="female", birth_date="1990-05-01", address="Paranaque", purpose="Check-up", notes="")
 
 
@@ -43,7 +53,7 @@ class BookingFlowTests(TestCase):
     def setUp(self):
         cache.clear()
         self.service, self.users, self.docs = make_world()
-        self.day = (timezone.localdate() + timedelta(days=3))
+        self.day = next_weekday(3)
 
     def _book(self, client, provider="any", start=None):
         client.post(reverse("book_service"), {"service": self.service.pk})
@@ -60,7 +70,7 @@ class BookingFlowTests(TestCase):
         appt = Appointment.objects.get()
         self.assertRedirects(r, reverse("book_success", args=[appt.reference]))
         self.assertEqual(appt.status, Appointment.PENDING)
-        self.assertRegex(appt.reference, r"^DH-\d{6}-\d{4}$")
+        self.assertRegex(appt.reference, r"^SS-\d{6}-0001$")
         self.assertEqual(self.client.get(reverse("book_success", args=[appt.reference])).status_code, 200)
 
     def test_success_page_hidden_from_other_browsers(self):
@@ -93,7 +103,7 @@ class BookingFlowTests(TestCase):
         appt = Appointment.objects.get()
         wrong = self.client.post(reverse("status_check"), {"reference": appt.reference, "contact_number": "09990000000"})
         self.assertContains(wrong, "No appointment found")
-        ok = self.client.post(reverse("status_check"), {"reference": appt.reference.lower(), "contact_number": "+63 917 123 4567"})
+        ok = self.client.post(reverse("status_check"), {"reference": appt.reference.lower(), "contact_number": "09171234567"})
         self.assertContains(ok, appt.reference)
         self.client.post(reverse("status_cancel"), {"reason": "Cannot come"})
         appt.refresh_from_db()
@@ -102,7 +112,7 @@ class BookingFlowTests(TestCase):
 
     def test_status_check_is_rate_limited(self):
         for _ in range(11):
-            r = self.client.post(reverse("status_check"), {"reference": "DH-000000-0000", "contact_number": "09170000000"})
+            r = self.client.post(reverse("status_check"), {"reference": "SS-000000-0000", "contact_number": "09170000000"})
         self.assertContains(r, "Too many attempts")
 
 
@@ -110,7 +120,7 @@ class StaffTests(TestCase):
     def setUp(self):
         cache.clear()
         self.service, self.users, self.docs = make_world()
-        self.day = timezone.localdate() + timedelta(days=2)
+        self.day = next_weekday(2)
         start = svc.available_slots(self.service, self.day, self.docs[0])[0]
         self.appt = svc.book_appointment(service=self.service, provider=self.docs[0], start=start,
                                          patient_data=pdata(), purpose="x")
@@ -172,7 +182,7 @@ class StaffTests(TestCase):
         c.post(reverse("staff_book_doctor"), {"provider": "any"})
         slot = svc.available_slots(self.service, self.day, None, staff=True)[5]
         c.post(reverse("staff_book_schedule"), {"start": slot.isoformat()})
-        c.post(reverse("staff_book_details"), {**PATIENT, "first_name": "Walk", "last_name": "In"})
+        c.post(reverse("staff_book_details"), {**PATIENT, "first_name": "Walk", "last_name": "In", "contact_number": "09181234567"})
         c.post(reverse("staff_book_review"))
         walk = Appointment.objects.get(patient__last_name="In")
         self.assertEqual((walk.status, walk.source, walk.created_by), ("approved", "staff", self.users["front_desk"]))
@@ -201,3 +211,102 @@ class StaffTests(TestCase):
         self.login("front_desk")
         self.client.post(reverse("staff_helpline_detail", args=[inq.pk]), {"reply": "Thanks"})
         inq.refresh_from_db(); self.assertTrue(inq.is_replied)
+        self.assertContains(self.client.get(reverse("staff_helpline_detail", args=[inq.pk])), "Thanks")
+
+
+class FeedbackTests(TestCase):
+    """Behaviour requested after the first trial of the system."""
+    def setUp(self):
+        cache.clear()
+        self.service, self.users, self.docs = make_world()
+        self.day = next_weekday(3)
+
+    def test_weekends_and_past_dates_have_no_slots(self):
+        sat = self.day + timedelta(days=(5 - self.day.weekday()) % 7 or 7)
+        self.assertEqual(svc.provider_slots(self.docs[0], sat), [])
+        self.assertEqual(svc.provider_slots(self.docs[0], timezone.localdate() - timedelta(days=1)), [])
+        morning, afternoon = svc.group_slots(svc.provider_slots(self.docs[0], self.day))
+        self.assertTrue(morning and not afternoon)      # test doctors work mornings only
+        self.assertEqual(morning, sorted(morning))
+
+    def test_contact_number_must_be_exact_and_unique(self):
+        from .forms import PatientDetailsForm
+        base = {**PATIENT, "birth_date": "1990-05-01"}
+        for bad in ("0917123456", "091712345678", "9171234567", "0817123456a"):
+            self.assertFalse(PatientDetailsForm({**base, "contact_number": bad}).is_valid(), bad)
+        self.assertTrue(PatientDetailsForm(base).is_valid())
+        svc.book_appointment(service=self.service, provider=self.docs[0], start=svc.provider_slots(self.docs[0], self.day)[0],
+                             patient_data=pdata(), purpose="Check-up")
+        self.assertTrue(PatientDetailsForm(base).is_valid())                     # same person, same number: fine
+        other = PatientDetailsForm({**base, "first_name": "Someone", "last_name": "Else"})
+        self.assertFalse(other.is_valid())
+        self.assertIn("contact_number", other.errors)
+
+    def test_purpose_is_a_dropdown_of_configured_options(self):
+        from .forms import PatientDetailsForm
+        base = {**PATIENT, "birth_date": "1990-05-01"}
+        self.assertFalse(PatientDetailsForm({**base, "purpose": "Something typed freely"}).is_valid())
+        self.assertTrue(PatientDetailsForm({**base, "purpose": "Other"}).is_valid())
+
+    def test_birth_date_cannot_be_in_the_future(self):
+        from .forms import PatientDetailsForm
+        future = (timezone.localdate() + timedelta(days=1)).isoformat()
+        self.assertFalse(PatientDetailsForm({**PATIENT, "birth_date": future}).is_valid())
+
+    def test_reference_uses_service_serial_and_running_order(self):
+        self.service.code = "CN"; self.service.save()
+        slots = svc.provider_slots(self.docs[0], self.day)
+        a = svc.book_appointment(service=self.service, provider=self.docs[0], start=slots[0], patient_data=pdata(), purpose="Other")
+        b = svc.book_appointment(service=self.service, provider=self.docs[0], start=slots[1], patient_data=pdata(), purpose="Other")
+        today = timezone.localtime().strftime("%y%m%d")
+        self.assertEqual((a.reference, b.reference), (f"CN-{today}-0001", f"CN-{today}-0002"))
+
+    def test_review_edit_popups_keep_other_choices(self):
+        c = self.client
+        c.post(reverse("book_service"), {"service": self.service.pk})
+        c.post(reverse("book_doctor"), {"provider": self.docs[0].pk})
+        slots = svc.provider_slots(self.docs[0], self.day)
+        c.post(reverse("book_schedule"), {"start": slots[0].isoformat()})
+        c.post(reverse("book_details"), PATIENT)
+        self.assertEqual(c.get(reverse("book_review")).status_code, 200)
+        for part in ("service", "schedule", "details"):
+            self.assertEqual(c.get(reverse("book_edit", args=[part])).status_code, 200, part)
+        # change only the time from the pop-up: service, doctor and details are kept
+        r = c.post(reverse("book_edit", args=["schedule"]), {"start": slots[2].isoformat()})
+        self.assertEqual(r["HX-Redirect"], reverse("book_review"))
+        r = c.post(reverse("book_edit", args=["details"]), {**PATIENT, "first_name": "Changed"})
+        self.assertEqual(r["HX-Redirect"], reverse("book_review"))
+        c.post(reverse("book_review"))
+        appt = Appointment.objects.get()
+        self.assertEqual((appt.start, appt.provider, appt.patient.first_name), (slots[2], self.docs[0], "Changed"))
+        # going back through the normal steps keeps earlier choices too
+        c.post(reverse("book_service"), {"service": self.service.pk})
+        self.assertEqual(c.session["booking_public"].get("provider_id"), None)    # fresh booking: nothing carried over
+
+    def test_going_back_does_not_wipe_choices(self):
+        c = self.client
+        c.post(reverse("book_service"), {"service": self.service.pk})
+        c.post(reverse("book_doctor"), {"provider": self.docs[1].pk})
+        c.post(reverse("book_schedule"), {"start": svc.provider_slots(self.docs[1], self.day)[0].isoformat()})
+        c.post(reverse("book_service"), {"service": self.service.pk})     # same service again
+        c.post(reverse("book_doctor"), {"provider": self.docs[1].pk})     # same doctor again
+        s = c.session["booking_public"]
+        self.assertEqual((s["provider_id"], bool(s.get("start"))), (self.docs[1].pk, True))
+
+    def test_month_calendar_and_day_agenda(self):
+        fd = self.users[User.FRONT_DESK]
+        a = svc.book_appointment(service=self.service, provider=self.docs[0], start=svc.provider_slots(self.docs[0], self.day)[1],
+                                 patient_data=pdata(), purpose="Other")
+        self.client.login(username="front_desk", password="pw-12345-x")
+        r = self.client.get(reverse("staff_calendar"), {"month": self.day.strftime("%Y-%m"), "day": self.day.isoformat()})
+        self.assertContains(r, "No overlapping appointments")
+        self.assertContains(self.client.get(reverse("staff_calendar"), {"view": "week", "start": self.day.isoformat()}), "Week of")
+
+    def test_helpline_is_a_conversation(self):
+        self.client.post(reverse("help"), {"name": "Pat", "contact": "", "message": "Hello there"})
+        inq = Inquiry.objects.get()
+        self.client.login(username="front_desk", password="pw-12345-x")
+        for text in ("First reply", "Second reply"):
+            self.client.post(reverse("staff_helpline_detail", args=[inq.pk]), {"reply": text})
+        page = self.client.get(reverse("staff_helpline_detail", args=[inq.pk])).content.decode().split("chat-body", 1)[1]
+        self.assertTrue(page.index("Hello there") < page.index("First reply") < page.index("Second reply"))

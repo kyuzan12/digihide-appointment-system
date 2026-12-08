@@ -1,6 +1,5 @@
 """Business rules: slot availability, booking, and status transitions.
 Views call these functions so the rules live in one place."""
-import random
 from datetime import datetime, timedelta
 
 from django.conf import settings
@@ -18,6 +17,16 @@ class NotAllowed(Exception):
     pass
 
 
+class ContactInUse(Exception):
+    """The contact number already belongs to a different patient."""
+
+
+def group_slots(slots):
+    """Split slot datetimes into (morning, afternoon), each sorted earliest first."""
+    slots = sorted(slots)
+    return [s for s in slots if timezone.localtime(s).hour < 12], [s for s in slots if timezone.localtime(s).hour >= 12]
+
+
 def slot_delta():
     return timedelta(minutes=settings.APPOINTMENT_SLOT_MINUTES)
 
@@ -32,7 +41,7 @@ def bookable_window(staff=False):
 def provider_slots(provider, day, exclude_appointment=None, staff=False):
     """Free slot start times (aware datetimes) for one provider on one date."""
     earliest, last_day = bookable_window(staff)
-    if day > last_day or day < earliest.date():
+    if day > last_day or day < earliest.date() or day.weekday() in settings.BOOKING_CLOSED_WEEKDAYS:
         return []
     if TimeOff.objects.filter(provider=provider, start_date__lte=day, end_date__gte=day).exists():
         return []
@@ -67,13 +76,13 @@ def available_slots(service, day, provider=None, staff=False):
     return sorted(result)
 
 
-def _new_reference():
-    prefix = timezone.localtime().strftime("DH-%y%m%d-")
-    for _ in range(20):
-        ref = f"{prefix}{random.randint(0, 9999):04d}"
-        if not Appointment.objects.filter(reference=ref).exists():
-            return ref
-    raise RuntimeError("Could not generate a unique reference code")
+def _new_reference(service):
+    """SS-YYMMDD-NNNN: service serial number, booking date, and the running order number for that day."""
+    prefix = f"{(service.code or 'SS').upper()}-{timezone.localtime():%y%m%d}-"
+    last = (Appointment.objects.filter(reference__startswith=prefix).order_by("-reference")
+            .values_list("reference", flat=True).first())
+    nxt = int(last.rsplit("-", 1)[1]) + 1 if last else 1
+    return f"{prefix}{nxt:04d}"
 
 
 def log_status(appt, from_status, to_status, user=None, by_label="", note=""):
@@ -101,21 +110,29 @@ def book_appointment(*, service, provider, start, patient_data, purpose, notes="
     if Appointment.objects.filter(provider=provider, start=start, status__in=Appointment.ACTIVE_STATUSES).exists():
         raise SlotTaken("That time was just taken.")
 
+    number = normalize_phone(patient_data["contact_number"])
     patient = Patient.objects.filter(
         first_name__iexact=patient_data["first_name"], last_name__iexact=patient_data["last_name"],
-        birth_date=patient_data["birth_date"],
-        contact_normalized=normalize_phone(patient_data["contact_number"])).first()
+        birth_date=patient_data["birth_date"], contact_normalized=number).first()
     if patient is None:
+        if Patient.objects.filter(contact_normalized=number).exists():
+            raise ContactInUse("This contact number is already registered to another patient.")
         patient = Patient.objects.create(**patient_data)
     status = Appointment.APPROVED if user else Appointment.PENDING
-    try:
-        with transaction.atomic():
-            appt = Appointment.objects.create(
-                reference=_new_reference(), patient=patient, service=service, provider=provider,
-                start=start, purpose=purpose, notes=notes, status=status,
-                source="staff" if user else "online", created_by=user)
-    except IntegrityError:
-        raise SlotTaken("That time was just taken.")
+    for _attempt in range(5):
+        try:
+            with transaction.atomic():
+                appt = Appointment.objects.create(
+                    reference=_new_reference(service), patient=patient, service=service, provider=provider,
+                    start=start, purpose=purpose, notes=notes, status=status,
+                    source="staff" if user else "online", created_by=user)
+            break
+        except IntegrityError:
+            if Appointment.objects.filter(provider=provider, start=start, status__in=Appointment.ACTIVE_STATUSES).exists():
+                raise SlotTaken("That time was just taken.")
+            # otherwise two bookings picked the same order number at once: try again with the next one
+    else:
+        raise SlotTaken("Please try again.")
     log_status(appt, "", status, user=user, by_label="" if user else "Patient (online)",
                note="Booked by staff" if user else "Submitted online")
     return appt

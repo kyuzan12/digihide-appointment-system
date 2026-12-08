@@ -1,36 +1,53 @@
 {% extends "base.html" %}
-{% block navbar %}
-<nav class="navbar navbar-expand-lg navbar-dark bg-dark">
-  <div class="container-fluid">
-    <a class="navbar-brand" href="{% url 'staff_dashboard' %}">DigiHIDE Staff</a>
-    <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#snav"><span class="navbar-toggler-icon"></span></button>
-    <div class="collapse navbar-collapse" id="snav">
-      <ul class="navbar-nav me-auto">
-        <li class="nav-item"><a class="nav-link" href="{% url 'staff_dashboard' %}">Dashboard</a></li>
-        {% if user.is_front_desk %}
-          <li class="nav-item"><a class="nav-link" href="{% url 'staff_calendar' %}">Calendar</a></li>
-          <li class="nav-item"><a class="nav-link" href="{% url 'staff_appointments' %}">Appointments</a></li>
-          <li class="nav-item"><a class="nav-link" href="{% url 'staff_book_service' %}">New booking</a></li>
-          <li class="nav-item"><a class="nav-link" href="{% url 'staff_availability' %}">Doctor availability</a></li>
-          <li class="nav-item"><a class="nav-link" href="{% url 'staff_patients' %}">Patients</a></li>
-          <li class="nav-item"><a class="nav-link" href="{% url 'staff_helpline' %}">Helpline</a></li>
-        {% elif user.is_provider_role %}
-          <li class="nav-item"><a class="nav-link" href="{% url 'staff_appointments' %}">My appointments</a></li>
-          <li class="nav-item"><a class="nav-link" href="{% url 'staff_calendar' %}">My calendar</a></li>
-          <li class="nav-item"><a class="nav-link" href="{% url 'staff_availability' %}">My availability</a></li>
-          <li class="nav-item"><a class="nav-link" href="{% url 'staff_patients' %}">My patients</a></li>
-        {% elif user.is_admin_role %}
-          <li class="nav-item"><a class="nav-link" href="{% url 'accounts:staff_list' %}">Staff accounts</a></li>
-          <li class="nav-item"><a class="nav-link" href="{% url 'providers_list' %}">Providers</a></li>
-          <li class="nav-item"><a class="nav-link" href="{% url 'categories_list' %}">Categories</a></li>
-          <li class="nav-item"><a class="nav-link" href="{% url 'services_list' %}">Services</a></li>
-          <li class="nav-item"><a class="nav-link" href="{% url 'faqs_list' %}">FAQ</a></li>
-          <li class="nav-item"><a class="nav-link" href="{% url 'audit_trail' %}">Audit trail</a></li>
-        {% endif %}
-      </ul>
-      <span class="navbar-text me-3">{{ user.display_name }} ({{ user.get_role_display }})</span>
-      <form method="post" action="{% url 'accounts:logout' %}">{% csrf_token %}<button class="btn btn-outline-light btn-sm">Log out</button></form>
+{% block body %}
+{% with url=request.resolver_match.url_name path=request.path %}
+<div class="staff-shell">
+  <nav class="sidebar sidebar-offcanvas offcanvas-lg offcanvas-start" id="sidebar" tabindex="-1">
+    <div class="brand d-flex justify-content-between align-items-center">DigiHIDE Staff
+      <button type="button" class="btn-close btn-close-white d-lg-none" data-bs-dismiss="offcanvas" data-bs-target="#sidebar"></button></div>
+    <ul class="nav flex-column pt-2">
+      <li><a class="nav-link {% if url == 'staff_dashboard' %}active{% endif %}" href="{% url 'staff_dashboard' %}">Dashboard</a></li>
+      {% if user.is_front_desk %}
+        <li><a class="nav-link {% if url == 'staff_calendar' %}active{% endif %}" href="{% url 'staff_calendar' %}">Calendar</a></li>
+        <li><a class="nav-link {% if 'appointments' in path %}active{% endif %}" href="{% url 'staff_appointments' %}">Appointments</a></li>
+        <li><a class="nav-link {% if '/staff/book' in path %}active{% endif %}" href="{% url 'staff_book_service' %}">New booking</a></li>
+        <li><a class="nav-link {% if url == 'staff_availability' %}active{% endif %}" href="{% url 'staff_availability' %}">Doctor availability</a></li>
+        <li><a class="nav-link {% if 'patients' in path %}active{% endif %}" href="{% url 'staff_patients' %}">Patients</a></li>
+        <li><a class="nav-link {% if 'helpline' in path %}active{% endif %}" href="{% url 'staff_helpline' %}">Helpline</a></li>
+      {% elif user.is_provider_role %}
+        <li><a class="nav-link {% if 'appointments' in path %}active{% endif %}" href="{% url 'staff_appointments' %}">My appointments</a></li>
+        <li><a class="nav-link {% if url == 'staff_calendar' %}active{% endif %}" href="{% url 'staff_calendar' %}">My calendar</a></li>
+        <li><a class="nav-link {% if url == 'staff_availability' %}active{% endif %}" href="{% url 'staff_availability' %}">My availability</a></li>
+        <li><a class="nav-link {% if 'patients' in path %}active{% endif %}" href="{% url 'staff_patients' %}">My patients</a></li>
+      {% elif user.is_admin_role %}
+        <li class="nav-heading">People</li>
+        <li><a class="nav-link {% if 'accounts/staff' in path %}active{% endif %}" href="{% url 'accounts:staff_list' %}">Staff accounts</a></li>
+        <li><a class="nav-link {% if 'providers' in path %}active{% endif %}" href="{% url 'providers_list' %}">Providers</a></li>
+        <li class="nav-heading">Services &amp; settings</li>
+        <li><a class="nav-link {% if 'categories' in path %}active{% endif %}" href="{% url 'categories_list' %}">Categories</a></li>
+        <li><a class="nav-link {% if '/services' in path %}active{% endif %}" href="{% url 'services_list' %}">Services</a></li>
+        <li><a class="nav-link {% if 'purposes' in path %}active{% endif %}" href="{% url 'purposes_list' %}">Appointment purposes</a></li>
+        <li><a class="nav-link {% if 'faqs' in path %}active{% endif %}" href="{% url 'faqs_list' %}">FAQ</a></li>
+        <li class="nav-heading">Monitoring</li>
+        <li><a class="nav-link {% if url == 'audit_trail' %}active{% endif %}" href="{% url 'audit_trail' %}">Audit trail</a></li>
+      {% endif %}
+    </ul>
+    <div class="user-box">
+      <div class="fw-semibold text-white">{{ user.display_name }}</div>
+      <div class="mb-2">{{ user.get_role_display }}</div>
+      <form method="post" action="{% url 'accounts:logout' %}">{% csrf_token %}<button class="btn btn-outline-light btn-sm w-100">Log out</button></form>
     </div>
+  </nav>
+  <div class="staff-main">
+    <div class="staff-topbar d-lg-none d-flex align-items-center px-3 py-2">
+      <button class="btn btn-outline-light btn-sm" type="button" data-bs-toggle="offcanvas" data-bs-target="#sidebar">&#9776; Menu</button>
+      <span class="text-white fw-semibold ms-3">DigiHIDE Staff</span>
+    </div>
+    <main class="staff-content">
+      {% for m in messages %}<div class="alert alert-{% if m.tags == 'error' %}danger{% else %}{{ m.tags|default:'info' }}{% endif %}">{{ m }}</div>{% endfor %}
+      {% block content %}{% endblock %}
+    </main>
   </div>
-</nav>
+</div>
+{% endwith %}
 {% endblock %}

@@ -1,0 +1,5 @@
+<label class="form-label fw-medium" for="date">Date<span class="req" title="Required">*</span></label>
+<input class="form-control js-date" id="date" name="date" value="{{ initial_date }}" autocomplete="off"
+       data-min="{{ min_date }}" data-max="{{ max_date }}" data-no-weekends="1" placeholder="Click to choose a date"
+       hx-get="{{ slots_url }}" hx-trigger="change" hx-target="{{ slots_target|default:'#slots' }}">
+<div class="form-text">Weekends and past dates are not available.</div>

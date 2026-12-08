@@ -160,6 +160,7 @@ LOGOUT_REDIRECT_URL = 'home'
 APPOINTMENT_SLOT_MINUTES = 30
 BOOKING_MIN_LEAD_HOURS = 2        # earliest bookable time = now + this many hours
 BOOKING_MAX_DAYS_AHEAD = 60       # furthest bookable date
+BOOKING_CLOSED_WEEKDAYS = (5, 6)  # Saturday, Sunday: no bookings (Monday = 0)
 
 # Status-check lookups: max attempts per IP within the window (seconds)
 STATUS_CHECK_MAX_ATTEMPTS = 10

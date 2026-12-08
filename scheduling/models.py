@@ -20,10 +20,25 @@ class ServiceCategory(models.Model):
 class Service(models.Model):
     category = models.ForeignKey(ServiceCategory, on_delete=models.PROTECT, related_name="services")
     name = models.CharField(max_length=120)
+    code = models.CharField("Serial number", max_length=6, default="SS",
+                            help_text="2-6 letters/digits used at the start of the reference code (SS-YYMMDD-NNNN). 'SS' is a placeholder.")
     is_active = models.BooleanField(default=True)
 
     class Meta:
         ordering = ["category__order", "name"]
+
+    def __str__(self):
+        return self.name
+
+
+class AppointmentPurpose(models.Model):
+    """Options for the 'Purpose of appointment' dropdown. Managed by the System Admin."""
+    name = models.CharField(max_length=120, unique=True)
+    order = models.PositiveIntegerField(default=0)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["order", "name"]
 
     def __str__(self):
         return self.name

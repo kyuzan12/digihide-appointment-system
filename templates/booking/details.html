@@ -2,8 +2,9 @@
 {% block content %}
 {% include "booking/_progress.html" %}
 <h1 class="h4">Patient details</h1>
-<form method="post">{% csrf_token %}
+<p class="text-muted small"><span class="req">*</span> Required field</p>
+<form method="post" class="card card-body">{% csrf_token %}
   {% include "partials/form.html" %}
-  <a class="btn btn-outline-secondary" href="{{ urls.schedule }}">Back</a> <button class="btn btn-primary">Review appointment</button>
+  <div><a class="btn btn-outline-secondary" href="{{ urls.schedule }}">Back</a> <button class="btn btn-primary">Review appointment</button></div>
 </form>
 {% endblock %}

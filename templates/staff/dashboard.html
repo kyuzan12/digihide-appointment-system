@@ -21,10 +21,10 @@
 </div>
 <div class="row g-4">
   <div class="col-md-6"><h2 class="h6">Today's schedule</h2>
-    <ul class="list-group">{% for a in todays %}<li class="list-group-item"><a href="{% url 'staff_appointment_detail' a.pk %}">{{ a.start|time:"g:i A" }} &middot; {{ a.patient.full_name }}</a> <span class="badge bg-{{ a.status|badge }}">{{ a.get_status_display }}</span></li>
+    <ul class="list-group">{% for a in todays %}<li class="list-group-item d-flex justify-content-between align-items-center gap-2"><span>{{ a.start|time:"g:i A" }} &middot; {{ a.patient.full_name }} <span class="badge bg-{{ a.status|badge }}">{{ a.get_status_display }}</span></span>{% url 'staff_appointment_detail' a.pk as u %}{% include "partials/view_btn.html" with url=u %}</li>
       {% empty %}<li class="list-group-item text-muted">Nothing scheduled today.</li>{% endfor %}</ul></div>
   {% if user.is_front_desk %}<div class="col-md-6"><h2 class="h6">Needs review</h2>
-    <ul class="list-group">{% for a in needs_review %}<li class="list-group-item"><a href="{% url 'staff_appointment_detail' a.pk %}">{{ a.reference }} &middot; {{ a.patient.full_name }}</a><br><small class="text-muted">{{ a.start|date:"M j, g:i A" }}</small></li>
+    <ul class="list-group">{% for a in needs_review %}<li class="list-group-item d-flex justify-content-between align-items-center gap-2"><span>{{ a.reference }} &middot; {{ a.patient.full_name }}<br><small class="text-muted">{{ a.start|date:"M j, g:i A" }}</small></span>{% url 'staff_appointment_detail' a.pk as u %}{% include "partials/view_btn.html" with url=u %}</li>
       {% empty %}<li class="list-group-item text-muted">No pending requests.</li>{% endfor %}</ul></div>{% endif %}
 </div>
 {% endif %}

@@ -11,8 +11,8 @@ from audit.models import AuditLog
 from audit.utils import log
 from inquiries.forms import FAQForm
 from inquiries.models import FAQ
-from .forms import CategoryForm, ProviderForm, ServiceForm
-from .models import Provider, Service, ServiceCategory
+from .forms import CategoryForm, ProviderForm, PurposeForm, ServiceForm
+from .models import AppointmentPurpose, Provider, Service, ServiceCategory
 
 
 class AdminOnly(RoleRequiredMixin):
@@ -62,7 +62,9 @@ def _make(mdl, form, name, label, columns, order_by=None):
 cat_l, cat_c, cat_u = _make(ServiceCategory, CategoryForm, "categories", "Service category",
                             [("name", "Name"), ("description", "Description"), ("order", "Order"), ("is_active", "Active")])
 svc_l, svc_c, svc_u = _make(Service, ServiceForm, "services", "Service",
-                            [("name", "Name"), ("category", "Category"), ("is_active", "Active")])
+                            [("name", "Name"), ("category", "Category"), ("code", "Serial no."), ("is_active", "Active")])
+pur_l, pur_c, pur_u = _make(AppointmentPurpose, PurposeForm, "purposes", "Appointment purpose",
+                            [("name", "Purpose"), ("order", "Order"), ("is_active", "Active")])
 prov_l, prov_c, prov_u = _make(Provider, ProviderForm, "providers", "Provider profile",
                                [("name", "Provider"), ("specialty", "Specialty"), ("is_head", "Head doctor"), ("is_active", "Active")])
 faq_l, faq_c, faq_u = _make(FAQ, FAQForm, "faqs", "FAQ item",

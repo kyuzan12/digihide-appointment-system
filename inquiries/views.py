@@ -1,16 +1,14 @@
 from django.conf import settings
 from django.contrib import messages
 from django.core.mail import send_mail
-from django.core.paginator import Paginator
 from django.shortcuts import get_object_or_404, redirect, render
-from django.utils import timezone
 
 from accounts.decorators import role_required
 from accounts.models import User
 from audit.utils import client_ip, log
 from core.ratelimit import too_many
 from .forms import ContactForm, ReplyForm
-from .models import FAQ, Inquiry
+from .models import FAQ, Inquiry, InquiryReply
 
 
 def help_page(request):
@@ -25,23 +23,31 @@ def help_page(request):
     return render(request, "inquiries/help.html", {"faqs": FAQ.objects.filter(is_active=True), "form": form})
 
 
-@role_required(User.FRONT_DESK)
-def helpline(request):
-    show = request.GET.get("show", "new")
-    qs = Inquiry.objects.filter(replied_at__isnull=(show == "new")) if show in ("new", "replied") else Inquiry.objects.all()
-    return render(request, "inquiries/helpline.html", {"page": Paginator(qs, 15).get_page(request.GET.get("page")), "show": show})
+def _conversations(show):
+    qs = Inquiry.objects.prefetch_related("replies")
+    if show == "new":
+        qs = qs.filter(replies__isnull=True)
+    elif show == "replied":
+        qs = qs.filter(replies__isnull=False).distinct()
+    return qs
 
 
 @role_required(User.FRONT_DESK)
-def helpline_detail(request, pk):
-    inq = get_object_or_404(Inquiry, pk=pk)
+def helpline(request, pk=None):
+    """Messenger-style inbox: conversation list on the left, chat thread on the right."""
+    show = request.GET.get("show", "all")
+    show = show if show in ("all", "new", "replied") else "all"
+    selected = get_object_or_404(Inquiry.objects.prefetch_related("replies", "replies__by"), pk=pk) if pk else None
     form = ReplyForm(request.POST or None)
-    if request.method == "POST" and form.is_valid():
-        inq.reply, inq.replied_by, inq.replied_at = form.cleaned_data["reply"], request.user, timezone.now()
-        inq.save()
-        log(request, "inquiry_replied", f"inquiry #{inq.pk}")
-        if "@" in inq.contact:   # email replies only; phone replies are done by staff outside the system
-            send_mail("Reply from the Treatment and Rehabilitation Center", inq.reply, None, [inq.contact], fail_silently=True)
-        messages.success(request, "Reply saved.")
-        return redirect("staff_helpline")
-    return render(request, "inquiries/helpline_detail.html", {"inq": inq, "form": form})
+    if request.method == "POST" and selected and form.is_valid():
+        InquiryReply.objects.create(inquiry=selected, text=form.cleaned_data["reply"].strip(), by=request.user)
+        log(request, "inquiry_replied", f"inquiry #{selected.pk}")
+        if "@" in selected.contact:   # email replies only; phone replies are done by staff outside the system
+            send_mail("Reply from the Treatment and Rehabilitation Center", form.cleaned_data["reply"], None,
+                      [selected.contact], fail_silently=True)
+        return redirect(f"{request.path}?show={show}")
+    conversations = list(_conversations(show))
+    conversations.sort(key=lambda i: i.last_activity, reverse=True)
+    return render(request, "inquiries/helpline.html", {
+        "page": conversations[:100], "show": show, "selected": selected, "form": ReplyForm(),
+        "counts": {"all": Inquiry.objects.count(), "new": Inquiry.objects.filter(replies__isnull=True).count()}})

@@ -1,44 +1,81 @@
+import re
 from datetime import date
 
 from django import forms
 
 from accounts.forms import BootstrapMixin
-from .models import Patient, ServiceCategory, Service, Provider, WorkingHours, TimeOff, normalize_phone
+from .models import (AppointmentPurpose, Patient, Provider, Service, ServiceCategory, TimeOff,
+                     WorkingHours, normalize_phone)
+
+DATE_FORMAT = "%Y-%m-%d"
+
+
+def validate_ph_mobile(value):
+    """Exactly 11 digits starting with 09 (e.g. 09171234567): never more, never fewer."""
+    if not re.fullmatch(r"09\d{9}", (value or "").strip()):
+        raise forms.ValidationError("Enter exactly 11 digits starting with 09 (example: 09171234567).")
+
+
+def contact_in_use(number, first_name=None, last_name=None, birth_date=None, exclude_pk=None):
+    """True if the number belongs to a *different* patient (a returning patient may reuse their own number)."""
+    qs = Patient.objects.filter(contact_normalized=normalize_phone(number))
+    if exclude_pk:
+        qs = qs.exclude(pk=exclude_pk)
+    if first_name and last_name and birth_date:
+        qs = qs.exclude(first_name__iexact=first_name, last_name__iexact=last_name, birth_date=birth_date)
+    return qs.exists()
+
+
+def phone_widget():
+    return forms.TextInput(attrs={"inputmode": "numeric", "maxlength": "11", "minlength": "11",
+                                  "pattern": "09[0-9]{9}", "data-digits": "1", "placeholder": "09171234567",
+                                  "title": "11 digits starting with 09", "autocomplete": "tel"})
+
+
+def dob_widget():
+    return forms.DateInput(format=DATE_FORMAT, attrs={"class": "js-date", "data-max-today": "1",
+                                                      "autocomplete": "off", "placeholder": "Select date of birth"})
 
 
 class PatientDetailsForm(BootstrapMixin, forms.Form):
     first_name = forms.CharField(max_length=80)
     middle_name = forms.CharField(max_length=80, required=False)
     last_name = forms.CharField(max_length=80)
-    contact_number = forms.CharField(max_length=30, label="Contact number",
-                                     help_text="Used to check your appointment status later.")
-    email = forms.EmailField(required=False, label="Email (optional)")
+    contact_number = forms.CharField(label="Contact number", widget=phone_widget(), validators=[validate_ph_mobile],
+                                     help_text="11 digits, starting with 09. Used to check your appointment status later.")
+    email = forms.EmailField(required=False, label="Email")
     sex = forms.ChoiceField(choices=[("", "Select...")] + Patient.SEX_CHOICES)
-    birth_date = forms.DateField(widget=forms.DateInput(attrs={"type": "date"}), label="Date of birth")
+    birth_date = forms.DateField(widget=dob_widget(), label="Date of birth", input_formats=[DATE_FORMAT])
     address = forms.CharField(max_length=255)
-    purpose = forms.CharField(max_length=200, label="Purpose of appointment")
-    notes = forms.CharField(widget=forms.Textarea(attrs={"rows": 3}), required=False, label="Notes for staff (optional)")
+    purpose = forms.ChoiceField(label="Purpose of appointment")
+    notes = forms.CharField(widget=forms.Textarea(attrs={"rows": 3}), required=False, label="Notes for staff")
 
     def __init__(self, *a, **kw):
         super().__init__(*a, **kw)
+        names = list(AppointmentPurpose.objects.filter(is_active=True).values_list("name", flat=True))
+        current = (self.initial or {}).get("purpose")
+        if current and current not in names:
+            names.append(current)
+        self.fields["purpose"].choices = [("", "Select a purpose...")] + [(n, n) for n in names]
         self._style()
-
-    def clean_contact_number(self):
-        v = self.cleaned_data["contact_number"]
-        if len(normalize_phone(v)) < 10:
-            raise forms.ValidationError("Enter a valid contact number (at least 10 digits).")
-        return v
 
     def clean_birth_date(self):
         v = self.cleaned_data["birth_date"]
         if v > date.today() or v.year < 1900:
-            raise forms.ValidationError("Enter a valid date of birth.")
+            raise forms.ValidationError("Enter a valid date of birth. Future dates are not allowed.")
         return v
+
+    def clean(self):
+        d = super().clean()
+        if all(d.get(k) for k in ("contact_number", "first_name", "last_name", "birth_date")):
+            if contact_in_use(d["contact_number"], d["first_name"], d["last_name"], d["birth_date"]):
+                self.add_error("contact_number", "This contact number is already registered to another patient.")
+        return d
 
 
 class StatusCheckForm(BootstrapMixin, forms.Form):
-    reference = forms.CharField(max_length=20, label="Reference code", help_text="Example: DH-250617-0842")
-    contact_number = forms.CharField(max_length=30, label="Contact number")
+    reference = forms.CharField(max_length=20, label="Reference code", help_text="Example: SS-261208-0001")
+    contact_number = forms.CharField(label="Contact number", widget=phone_widget(), validators=[validate_ph_mobile])
 
     def __init__(self, *a, **kw):
         super().__init__(*a, **kw)
@@ -49,11 +86,19 @@ class PatientEditForm(BootstrapMixin, forms.ModelForm):
     class Meta:
         model = Patient
         fields = ["first_name", "middle_name", "last_name", "contact_number", "email", "sex", "birth_date", "address"]
-        widgets = {"birth_date": forms.DateInput(attrs={"type": "date"})}
+        widgets = {"contact_number": phone_widget(), "birth_date": dob_widget()}
 
     def __init__(self, *a, **kw):
         super().__init__(*a, **kw)
+        self.fields["birth_date"].input_formats = [DATE_FORMAT]
+        self.fields["contact_number"].validators.append(validate_ph_mobile)
         self._style()
+
+    def clean(self):
+        d = super().clean()
+        if d.get("contact_number") and contact_in_use(d["contact_number"], exclude_pk=self.instance.pk):
+            self.add_error("contact_number", "This contact number is already registered to another patient.")
+        return d
 
 
 class CategoryForm(BootstrapMixin, forms.ModelForm):
@@ -69,7 +114,23 @@ class CategoryForm(BootstrapMixin, forms.ModelForm):
 class ServiceForm(BootstrapMixin, forms.ModelForm):
     class Meta:
         model = Service
-        fields = ["category", "name", "is_active"]
+        fields = ["category", "name", "code", "is_active"]
+
+    def __init__(self, *a, **kw):
+        super().__init__(*a, **kw)
+        self._style()
+
+    def clean_code(self):
+        code = self.cleaned_data["code"].strip().upper()
+        if not re.fullmatch(r"[A-Z0-9]{2,6}", code):
+            raise forms.ValidationError("Use 2 to 6 letters or digits, no spaces or dashes.")
+        return code
+
+
+class PurposeForm(BootstrapMixin, forms.ModelForm):
+    class Meta:
+        model = AppointmentPurpose
+        fields = ["name", "order", "is_active"]
 
     def __init__(self, *a, **kw):
         super().__init__(*a, **kw)

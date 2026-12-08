@@ -1,11 +1,11 @@
 {% extends "base.html" %}
 {% block content %}
-<div class="text-center py-5">
+<div class="hero text-center px-3 py-5 my-md-4">
   <h1 class="display-6 fw-bold">DigiHIDE Appointment System</h1>
   <p class="lead text-muted">Book your visit to the treatment and rehabilitation center.</p>
   <div class="d-grid gap-3 col-12 col-md-5 mx-auto mt-4">
     <a class="btn btn-primary btn-lg" href="{% url 'book_service' %}">Start an Appointment</a>
-    <a class="btn btn-outline-secondary" href="{% url 'status_check' %}">Check Appointment Status</a>
+    <a class="btn btn-outline-primary" href="{% url 'status_check' %}">Check Appointment Status</a>
     <a class="btn btn-link" href="{% url 'help' %}">Quick Help / Contact Us</a>
   </div>
 </div>

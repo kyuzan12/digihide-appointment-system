@@ -3,13 +3,9 @@
 {% include "booking/_progress.html" %}
 <h1 class="h4">Select date and time</h1>
 <p class="text-muted">{{ service.name }} &middot; {% if provider %}{{ provider.name }}{% else %}Any available doctor{% endif %}</p>
-<form method="post">{% csrf_token %}
-  <div class="mb-3">
-    <label class="form-label" for="date">Date</label>
-    <input class="form-control" type="date" id="date" name="date" min="{{ min_date }}" max="{{ max_date }}"
-           hx-get="{{ slots_url }}" hx-trigger="change" hx-target="#slots">
-  </div>
-  <div id="slots" class="mb-3"><p class="text-muted">Choose a date to see available times.</p></div>
-  <a class="btn btn-outline-secondary" href="{{ urls.doctor }}">Back</a> <button class="btn btn-primary">Continue</button>
+<form method="post" class="card card-body">{% csrf_token %}
+  <div class="mb-3">{% include "booking/_date_picker.html" %}</div>
+  <div id="slots" class="mb-3">{% include "booking/_slots.html" %}</div>
+  <div><a class="btn btn-outline-secondary" href="{{ urls.doctor }}">Back</a> <button class="btn btn-primary">Continue</button></div>
 </form>
 {% endblock %}

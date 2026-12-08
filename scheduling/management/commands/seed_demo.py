@@ -7,7 +7,7 @@ from django.core.management.base import BaseCommand, CommandError
 
 from accounts.models import User
 from inquiries.models import FAQ
-from scheduling.models import Provider, Service, ServiceCategory, WorkingHours
+from scheduling.models import AppointmentPurpose, Provider, Service, ServiceCategory, WorkingHours
 
 DEMO_PASSWORD = "DemoPass123!"   # development only. Never use these accounts in production.
 
@@ -16,6 +16,8 @@ CATALOG = {
     "Counseling": ["Individual Counseling", "Family Counseling"],
     "Rehabilitation": ["Rehabilitation Program Intake", "Aftercare Session"],
 }
+# Placeholder dropdown options. The System Admin can change them in the app (Appointment purposes).
+PURPOSES = ["Consultation", "Follow-up", "Counseling", "Other"]
 STAFF = [
     ("admin1", "System", "Admin", User.ADMIN),
     ("frontdesk1", "Maria", "Santos", User.FRONT_DESK),
@@ -36,6 +38,8 @@ class Command(BaseCommand):
             for n in names:
                 s, _ = Service.objects.get_or_create(category=c, name=n)
                 services.append(s)
+        for i, name in enumerate(PURPOSES):
+            AppointmentPurpose.objects.get_or_create(name=name, defaults={"order": i})
         for username, first, last, role in STAFF:
             u, created = User.objects.get_or_create(username=username, defaults={
                 "first_name": first, "last_name": last, "role": role, "email": f"{username}@example.com"})

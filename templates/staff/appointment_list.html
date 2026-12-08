@@ -9,10 +9,11 @@
   <div class="col-md-2"><button class="btn btn-primary w-100">Filter</button></div>
 </form>
 <div class="table-responsive"><table class="table table-hover align-middle">
-  <thead><tr><th>Reference</th><th>Patient</th><th>Service</th><th>Doctor</th><th>Schedule</th><th>Status</th></tr></thead>
-  {% for a in page %}<tr><td><a href="{% url 'staff_appointment_detail' a.pk %}">{{ a.reference }}</a></td><td>{{ a.patient.full_name }}</td><td>{{ a.service.name }}</td><td>{{ a.provider.name }}</td>
-    <td>{{ a.start|date:"M j, Y g:i A" }}</td><td><span class="badge bg-{{ a.status|badge }}">{{ a.get_status_display }}</span></td></tr>
-  {% empty %}<tr><td colspan="6" class="text-muted">No appointments found.</td></tr>{% endfor %}
+  <thead><tr><th>Reference</th><th>Patient</th><th>Service</th><th>Doctor</th><th>Schedule</th><th>Status</th><th class="text-end">Details</th></tr></thead>
+  {% for a in page %}<tr><td class="fw-medium">{{ a.reference }}</td><td>{{ a.patient.full_name }}</td><td>{{ a.service.name }}</td><td>{{ a.provider.name }}</td>
+    <td>{{ a.start|date:"M j, Y g:i A" }}</td><td><span class="badge bg-{{ a.status|badge }}">{{ a.get_status_display }}</span></td>
+    <td class="text-end">{% url 'staff_appointment_detail' a.pk as u %}{% include "partials/view_btn.html" with url=u %}</td></tr>
+  {% empty %}<tr><td colspan="7" class="text-muted">No appointments found.</td></tr>{% endfor %}
 </table></div>
 {% include "partials/pager.html" %}
 {% endblock %}
