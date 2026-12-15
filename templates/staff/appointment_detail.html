@@ -9,10 +9,10 @@
 <div class="row g-4">
   <div class="col-lg-7">
     <div class="panel mb-3"><dl class="row mb-0">
-      <dt class="col-4">Patient</dt><dd class="col-8">{% if user.is_front_desk %}<a href="{% url 'staff_patient_detail' appt.patient.pk %}">{{ appt.patient.full_name }}</a>{% else %}{{ appt.patient.full_name }}{% endif %}</dd>
+      <dt class="col-4">Patient</dt><dd class="col-8">{% if user.is_front_desk %}<a href="{% url 'staff_patient_detail' appt.patient.pk %}">{{ appt.patient.full_name }}</a>{% if duplicates %} <span class="badge badge-soft">Possible duplicate record</span>{% endif %}{% else %}{{ appt.patient.full_name }}{% endif %}</dd>
       <dt class="col-4">Contact</dt><dd class="col-8">{{ appt.patient.contact_number }}{% if appt.patient.email %} &middot; {{ appt.patient.email }}{% endif %}</dd>
       <dt class="col-4">Service</dt><dd class="col-8">{{ appt.service.name }}</dd>
-      <dt class="col-4">Doctor</dt><dd class="col-8">{{ appt.provider.name }}</dd>
+      <dt class="col-4">Doctor</dt><dd class="col-8">{{ appt.doctor_label }}</dd>
       <dt class="col-4">Purpose</dt><dd class="col-8">{{ appt.purpose }}</dd>
       <dt class="col-4">Notes</dt><dd class="col-8">{{ appt.notes|default:"-" }}</dd>
       <dt class="col-4">Source</dt><dd class="col-8 {% if not appt.cancel_reason %}mb-0{% endif %}">{{ appt.get_source_display }}</dd>
@@ -32,16 +32,33 @@
         {% if 'cancelled' in actions %}<form method="post" action="{% url 'staff_appointment_action' appt.pk %}" class="border rounded-3 p-2">{% csrf_token %}<input type="hidden" name="to" value="cancelled">
           <input class="form-control mb-2" name="reason" placeholder="Reason for cancelling (required)" required maxlength="300"><button class="btn btn-outline-danger w-100">Cancel appointment</button></form>{% endif %}
       </div></div>
-    <div class="panel"><h2 class="panel-title">Messages &amp; requests {% if open_requests %}<span class="badge bg-warning text-dark ms-1">{{ open_requests }} open</span>{% endif %}</h2>
+    {% if requests %}<div class="panel mb-3"><h2 class="panel-title">Requests {% if open_requests %}<span class="badge bg-warning text-dark ms-1">{{ open_requests }} open</span>{% endif %}</h2>
+      {% for r in requests %}<div class="border rounded-3 p-2 mb-2 {% if r.is_open %}border-warning{% endif %}">
+        <div class="d-flex justify-content-between align-items-start gap-2"><div><strong>{{ r.get_kind_display }}</strong> <span class="text-muted small">from {{ r.requester_label }} &middot; {{ r.created_at|date:"M j, g:i A" }}</span></div>
+          <span class="badge {% if r.status == 'open' %}bg-warning text-dark{% elif r.status == 'approved' %}bg-success{% elif r.status == 'declined' %}bg-danger{% else %}bg-secondary{% endif %}">{{ r.get_status_display }}</span></div>
+        {% if r.requested_start %}<div class="small mt-1">Wants: <strong>{{ r.requested_start|date:"l, M j, Y" }} at {{ r.requested_start|time:"g:i A" }}</strong></div>{% endif %}
+        {% if r.reason %}<div class="small text-muted mt-1">{{ r.reason }}</div>{% endif %}
+        {% if not r.is_open and r.handled_by %}<div class="small text-muted mt-1">{{ r.get_status_display }} by {{ r.handled_by.display_name }}{% if r.response %}: {{ r.response }}{% endif %}</div>{% endif %}
+        {% if r.is_open and user.is_front_desk %}
+        <div class="d-flex flex-wrap gap-2 mt-2">
+          {% if r.kind == 'cancel' or r.requested_start %}<form method="post" action="{% url 'staff_request_approve' r.pk %}">{% csrf_token %}<button class="btn btn-sm btn-primary">{% if r.kind == 'cancel' %}Approve and cancel{% else %}Approve new time{% endif %}</button></form>
+          {% else %}<a class="btn btn-sm btn-primary" href="{% url 'staff_appointment_reschedule' appt.pk %}">Choose a new time</a>{% endif %}
+          <form method="post" action="{% url 'staff_request_decline' r.pk %}" class="d-flex gap-2 flex-grow-1">{% csrf_token %}<input class="form-control form-control-sm" style="min-height:2.1rem" name="response" placeholder="Reason for declining" required maxlength="300"><button class="btn btn-sm btn-outline-danger">Decline</button></form>
+        </div>{% endif %}
+      </div>{% endfor %}</div>{% endif %}
+    {% if user.is_provider_role and appt.is_active %}<div class="panel mb-3"><h2 class="panel-title">Ask the front desk</h2>
+      <form method="post" action="{% url 'staff_request_create' appt.pk %}">{% csrf_token %}
+        <select class="form-select mb-2" name="kind" required><option value="">What do you need?</option><option value="reschedule">Reschedule this appointment</option><option value="cancel">Cancel this appointment</option></select>
+        <input class="form-control mb-2" name="reason" maxlength="300" placeholder="Reason (required)" required>
+        <button class="btn btn-outline-primary btn-sm">Send request</button></form>
+      <p class="small text-muted mt-2 mb-0">You will get a notification when the front desk decides.</p></div>{% endif %}
+    <div class="panel"><h2 class="panel-title">Messages</h2>
       <div class="thread mb-2">
-        {% for n in thread %}<div class="bubble {% if n.author_id == user.pk %}me{% else %}them{% endif %} {% if n.is_request and not n.resolved %}needs-action{% endif %}">
-          <span class="who">{{ n.label }}{% if n.author %} ({{ n.role_label }}){% endif %}{% if n.is_request %} &middot; {% if n.resolved %}Request done{% else %}Needs action{% endif %}{% endif %}</span><span class="txt">{{ n.text }}</span><small>{{ n.created_at|date:"M j, g:i A" }}</small>
-          {% if n.is_request and not n.resolved and user.is_front_desk %}<form method="post" action="{% url 'staff_note_resolve' n.pk %}" class="mt-1">{% csrf_token %}<button class="btn btn-sm btn-light py-0">Mark done</button></form>{% endif %}</div>
-        {% empty %}<p class="text-muted small mb-0">No messages yet.{% if user.is_provider_role %} Use this to ask the front desk to reschedule or cancel.{% endif %}</p>{% endfor %}
+        {% for n in thread %}<div class="bubble {% if n.author_id == user.pk %}me{% else %}them{% endif %}"><span class="who">{{ n.label }}{% if n.author %} ({{ n.role_label }}){% endif %}</span><span class="txt">{{ n.text }}</span><small>{{ n.created_at|date:"M j, g:i A" }}</small></div>
+        {% empty %}<p class="text-muted small mb-0">No messages yet. Use this for quick notes. For a reschedule or cancel, use a request.</p>{% endfor %}
       </div>
       <form method="post" action="{% url 'staff_appointment_note' appt.pk %}">{% csrf_token %}
-        <textarea class="form-control mb-2" name="text" rows="2" maxlength="1000" placeholder="{% if user.is_provider_role %}Message the front desk{% else %}Reply to the doctor{% endif %}" required></textarea>
-        {% if user.is_provider_role %}<div class="form-check mb-2"><input class="form-check-input" type="checkbox" name="is_request" value="1" id="isreq"><label class="form-check-label small" for="isreq">This needs action (reschedule or cancel)</label></div>{% endif %}
+        <textarea class="form-control mb-2" name="text" rows="2" maxlength="1000" placeholder="{% if user.is_provider_role %}Message the front desk{% else %}Message the doctor{% endif %}" required></textarea>
         <button class="btn btn-primary btn-sm">Send</button></form>
     </div>
   </div>

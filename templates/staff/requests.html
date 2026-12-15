@@ -1,0 +1,16 @@
+{% extends "base_staff.html" %}
+{% block content %}
+<div class="page-head"><div><h1 class="page-title">{% if user.is_provider_role %}Requests{% else %}Requests{% endif %}</h1>
+  <div class="page-sub">{% if user.is_front_desk %}Patients and doctors ask here to reschedule or cancel. Open a request to approve or decline it.{% else %}Your reschedule and cancel requests, and what the front desk decided.{% endif %}</div></div>
+  <div class="actions"><ul class="nav nav-pills small"><li class="nav-item"><a class="nav-link py-1 {% if show == 'open' %}active{% endif %}" href="?show=open">Open</a></li><li class="nav-item"><a class="nav-link py-1 {% if show == 'all' %}active{% endif %}" href="?show=all">All</a></li></ul></div></div>
+<div class="table-card"><div class="table-responsive"><table class="table align-middle">
+  <thead><tr><th>When</th><th>Appointment</th><th>Request</th><th>From</th><th>Status</th><th class="text-end">Details</th></tr></thead>
+  {% for r in page %}<tr><td class="text-nowrap">{{ r.created_at|date:"M j, g:i A" }}</td><td><span class="code">{{ r.appointment.reference }}</span><br><small class="text-muted">{{ r.appointment.patient.full_name }}</small></td>
+    <td><strong>{{ r.get_kind_display }}</strong>{% if r.requested_start %}<br><small>Wants {{ r.requested_start|date:"M j, Y g:i A" }}</small>{% endif %}{% if r.reason %}<br><small class="text-muted">{{ r.reason|truncatechars:70 }}</small>{% endif %}</td>
+    <td>{{ r.requester_label }}</td>
+    <td><span class="badge {% if r.status == 'open' %}bg-warning text-dark{% elif r.status == 'approved' %}bg-success{% elif r.status == 'declined' %}bg-danger{% else %}bg-secondary{% endif %}">{{ r.get_status_display }}</span>{% if r.handled_by %}<br><small class="text-muted">by {{ r.handled_by.display_name }}</small>{% endif %}</td>
+    <td class="text-end">{% url 'staff_appointment_detail' r.appointment_id as u %}{% include "partials/view_btn.html" with url=u %}</td></tr>
+  {% empty %}<tr><td colspan="6" class="text-muted py-4 text-center">{% if show == 'open' %}No open requests.{% else %}No requests yet.{% endif %}</td></tr>{% endfor %}
+</table></div></div>
+<div class="mt-3">{% include "partials/pager.html" %}</div>
+{% endblock %}

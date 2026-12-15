@@ -62,7 +62,7 @@ def _make(mdl, form, name, label, columns, order_by=None):
 cat_l, cat_c, cat_u = _make(ServiceCategory, CategoryForm, "categories", "Service category",
                             [("name", "Name"), ("description", "Description"), ("order", "Order"), ("is_active", "Active")])
 svc_l, svc_c, svc_u = _make(Service, ServiceForm, "services", "Service",
-                            [("name", "Name"), ("category", "Category"), ("code", "Serial no."), ("is_active", "Active")])
+                            [("name", "Name"), ("category", "Category"), ("code", "Serial no."), ("requires_doctor", "Needs doctor"), ("daily_limit", "Daily limit"), ("is_active", "Active")])
 pur_l, pur_c, pur_u = _make(AppointmentPurpose, PurposeForm, "purposes", "Appointment purpose",
                             [("name", "Purpose"), ("order", "Order"), ("is_active", "Active")])
 prov_l, prov_c, prov_u = _make(Provider, ProviderForm, "providers", "Provider profile",

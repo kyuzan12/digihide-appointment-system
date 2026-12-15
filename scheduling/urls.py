@@ -14,6 +14,9 @@ urlpatterns = [
     path("book/done/<str:reference>/", views.book_success, name="book_success"),
     path("status/", views.status_check, name="status_check"),
     path("status/find/", views.find_reference, name="find_reference"),
+    path("status/view/<str:reference>/", views.status_view, name="status_view"),
+    path("status/slots/", views.status_slots, name="status_slots"),
+    path("status/verify/", views.status_verify, name="status_verify"),
     path("status/request-change/", views.status_request_change, name="status_request_change"),
     path("status/cancel/", views.status_cancel, name="status_cancel"),
 ]

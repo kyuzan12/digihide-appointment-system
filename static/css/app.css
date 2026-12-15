@@ -160,3 +160,47 @@ textarea.form-control { min-height: 0; }
 
 .thread .bubble { white-space: normal; }
 .thread .bubble .txt { white-space: pre-wrap; display: block; }
+
+/* service and doctor choices */
+.service-tile, .doctor-card { display: flex; gap: .75rem; align-items: flex-start; padding: .85rem 1rem; border: 1px solid var(--bs-border-color); border-radius: .85rem; background: #fff; cursor: pointer; transition: .15s; width: 100%; }
+.service-tile:hover, .doctor-card:hover { border-color: #5eead4; background: #f0fdfa; }
+.service-tile:has(input:checked), .doctor-card:has(input:checked) { border-color: #0f766e; background: #f0fdfa; box-shadow: 0 0 0 2px rgba(15,118,110,.15); }
+.service-tile input, .doctor-card input { margin-top: .3rem; flex: 0 0 auto; }
+.doctor-card { align-items: center; }
+.doctor-card .avatar { width: 40px; height: 40px; flex-basis: 40px; font-size: .9rem; }
+.stepper .step.skipped { color: #cbd5e1; } .stepper .step.skipped .dot { border-style: dashed; border-color: #e2e8f0; color: #cbd5e1; }
+.badge-soft { background: #fef3c7; color: #92400e; }
+.notif-item { display: flex; gap: .75rem; padding: .85rem 1rem; border-bottom: 1px solid #f1f5f9; text-decoration: none; color: inherit; align-items: flex-start; }
+.notif-item:hover { background: #f8fafc; color: inherit; } .notif-item.unread { background: #f0fdfa; font-weight: 600; }
+.notif-item .dot { width: 9px; height: 9px; border-radius: 50%; background: transparent; margin-top: .45rem; flex: 0 0 9px; } .notif-item.unread .dot { background: #0f766e; }
+.sidebar .nav-link .badge { float: right; background: #f59e0b !important; color: #1f2937; }
+
+/* ---------- round 4 ---------- */
+.btn.copied { background: #0f766e !important; border-color: #0f766e !important; color: #fff !important; }
+.flatpickr-current-month { display: flex !important; align-items: center; justify-content: center; gap: .35rem; padding-top: 0; }
+.flatpickr-current-month .flatpickr-monthDropdown-months { font-weight: 600; width: auto; padding: .1rem .25rem; }
+.flatpickr-year-select { appearance: auto; border: 0; background: transparent; font: inherit; font-weight: 600; color: inherit; padding: .1rem .25rem; cursor: pointer; min-height: 0; border-radius: .4rem; }
+.flatpickr-year-select:hover { background: rgba(0,0,0,.05); }
+
+/* compact sidebar: everything fits without scrolling */
+.sidebar .brand { padding: .8rem 1rem; font-size: 1rem; }
+.sidebar .nav-link { padding: .42rem 1rem; margin: .05rem .6rem; font-size: .92rem; }
+.sidebar .nav-heading { padding: .7rem 1rem .25rem; font-size: .66rem; }
+.sidebar .user-box { padding: .7rem 1rem; }
+@media (min-width: 992px) {
+  .sidebar-offcanvas { position: sticky; top: 0; height: 100vh; overflow: visible; }
+}
+@media (min-width: 992px) and (max-height: 780px) {
+  .sidebar .nav-link { padding: .3rem 1rem; } .sidebar .nav-heading { padding-top: .45rem; } .sidebar .user-box { padding: .5rem 1rem; }
+  .sidebar .brand { padding: .6rem 1rem; }
+}
+
+/* notification bell */
+.bell { position: relative; }
+.bell-btn { position: relative; width: 2.1rem; height: 2.1rem; padding: 0; border-radius: 50%; border: 1px solid rgba(255,255,255,.3); background: rgba(255,255,255,.1); color: #fff; display: inline-flex; align-items: center; justify-content: center; min-height: 0; }
+.bell-btn:hover, .bell-btn.show { background: rgba(255,255,255,.22); }
+.bell-count { position: absolute; top: -5px; right: -5px; min-width: 1.15rem; height: 1.15rem; padding: 0 .25rem; border-radius: 999px; background: #f59e0b; color: #1f2937; font-size: .68rem; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+.bell-menu { width: 340px; max-width: 92vw; border-radius: 1rem; overflow: hidden; box-shadow: 0 12px 32px rgba(15,23,42,.18); color: #0f172a; font-size: .95rem; font-weight: 400; }
+.bell-menu .notif-item { color: #0f172a; }
+.bell-list { max-height: 380px; overflow-y: auto; }
+.staff-topbar .bell-btn { border-color: rgba(255,255,255,.4); }

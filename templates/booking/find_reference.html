@@ -15,7 +15,7 @@
       <div><div class="code">{{ a.reference }}</div><div class="small text-muted">{{ a.service.name }} &middot; {{ a.start|date:"M j, Y g:i A" }}</div></div>
       <div class="d-flex align-items-center gap-2"><span class="badge bg-{{ a.status|badge }}">{{ a.get_status_display }}</span>
         <button type="button" class="btn btn-outline-primary btn-sm" data-copy="{{ a.reference }}">Copy</button>
-        <a class="btn btn-primary btn-sm" href="{% url 'status_check' %}?ref={{ a.reference }}">Check status</a></div>
+        <a class="btn btn-primary btn-sm" href="{% url 'status_view' a.reference %}">View details</a></div>
     </div>
     {% endfor %}
   </div>

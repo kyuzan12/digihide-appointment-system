@@ -4,10 +4,12 @@
 <h1 class="page-title">Choose a doctor</h1>
 <p class="page-sub mb-3">Service: <strong>{{ service.name }}</strong></p>
 <form method="post">{% csrf_token %}
-  <div class="list-group mb-4">
-    <label class="list-group-item py-3"><input class="form-check-input me-2" type="radio" name="provider" value="any" {% if current == 'any' %}checked{% endif %} required> <strong>Any available doctor</strong><br><span class="small text-muted ms-4">Get the earliest available schedule</span></label>
+  <label class="doctor-card mb-2"><input class="form-check-input" type="radio" name="provider" value="any" {% if current == 'any' %}checked{% endif %} required>
+    <span class="avatar">&#9733;</span><span><strong>Any available doctor</strong><span class="d-block small text-muted">Get the earliest available schedule</span></span></label>
+  <div class="row g-2 mb-4">
     {% for p in providers %}
-    <label class="list-group-item py-3"><input class="form-check-input me-2" type="radio" name="provider" value="{{ p.pk }}" {% if current == p.pk %}checked{% endif %}> <strong>{{ p.name }}</strong>{% if p.specialty %}<br><span class="small text-muted ms-4">{{ p.specialty }}</span>{% endif %}</label>
+    <div class="col-md-6"><label class="doctor-card h-100"><input class="form-check-input" type="radio" name="provider" value="{{ p.pk }}" {% if current == p.pk %}checked{% endif %}>
+      <span class="avatar">{{ p.initials }}</span><span><strong>{{ p.name }}</strong><span class="d-block small text-muted">{{ p.schedule_summary }}</span></span></label></div>
     {% endfor %}
   </div>
   {% if not providers %}<div class="alert alert-warning">No doctors are set up for this service yet.</div>{% endif %}

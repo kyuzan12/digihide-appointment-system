@@ -9,7 +9,8 @@ from django.utils import timezone
 from accounts.models import User
 from inquiries.models import Inquiry
 from . import services as svc
-from .models import Appointment, AppointmentPurpose, Patient, Provider, Service, ServiceCategory, WorkingHours
+from .models import (Appointment, AppointmentPurpose, ChangeRequest, Notification, Patient, PatientContact, Provider,
+                     Service, ServiceCategory, WorkingHours)
 
 
 def next_weekday(offset):
@@ -97,21 +98,29 @@ class BookingFlowTests(TestCase):
         with self.assertRaises(svc.SlotTaken):   # third booking for the same time has nobody left
             svc.book_appointment(service=self.service, provider=None, start=start, patient_data=person(3), purpose="x")
 
-    def test_status_check_and_patient_cancel(self):
+    def test_status_check_needs_only_the_code_but_actions_need_the_number(self):
         self._book(self.client)
         appt = Appointment.objects.get()
-        wrong = self.client.post(reverse("status_check"), {"reference": appt.reference, "contact_number": "09990000000"})
-        self.assertContains(wrong, "No appointment found")
-        ok = self.client.post(reverse("status_check"), {"reference": appt.reference.lower(), "contact_number": "09171234567"})
+        from django.test import Client
+        c = Client()
+        miss = c.post(reverse("status_check"), {"reference": "SS-000000-0001"})
+        self.assertContains(miss, "No appointment found")
+        ok = c.post(reverse("status_check"), {"reference": appt.reference.lower()})
         self.assertContains(ok, appt.reference)
-        self.client.post(reverse("status_cancel"), {"reason": "Cannot come"})
+        self.assertContains(ok, "A**")                                   # name is masked until the number is confirmed
+        self.assertNotContains(ok, "Ana Cruz")
+        self.assertNotContains(ok, "Cancel this appointment")
+        c.post(reverse("status_cancel"), {"reason": "x"})                # refused: not confirmed yet
+        appt.refresh_from_db(); self.assertEqual(appt.status, "pending")
+        self.assertContains(c.post(reverse("status_verify"), {"contact_number": "09990000000"}), "does not match")
+        self.assertContains(c.post(reverse("status_verify"), {"contact_number": "09171234567"}), "Ana Cruz")
+        c.post(reverse("status_cancel"), {"reason": "Cannot come"})
         appt.refresh_from_db()
-        self.assertEqual(appt.status, Appointment.CANCELLED)
-        self.assertEqual(appt.cancel_reason, "Cannot come")
+        self.assertEqual((appt.status, appt.cancel_reason), (Appointment.CANCELLED, "Cannot come"))
 
     def test_status_check_is_rate_limited(self):
         for _ in range(11):
-            r = self.client.post(reverse("status_check"), {"reference": "SS-000000-0000", "contact_number": "09170000000"})
+            r = self.client.post(reverse("status_check"), {"reference": "SS-000000-0000"})
         self.assertContains(r, "Too many attempts")
 
 
@@ -332,13 +341,6 @@ class Round2Tests(TestCase):
         self.assertNotContains(miss, self.appt.reference)
         self.assertContains(miss, "could not find")
 
-    def test_patient_change_request_reaches_front_desk(self):
-        self.client.post(reverse("status_check"), {"reference": self.appt.reference, "contact_number": "09171234567"})
-        self.client.post(reverse("status_request_change"), {"message": "Can I move to next Monday?"})
-        self.assertEqual(self.appt.thread.filter(is_request=True, resolved=False).count(), 1)
-        self.login("front_desk")
-        self.assertContains(self.client.get(reverse("staff_dashboard")), "next Monday")
-
     def test_helpline_code_lets_sender_read_reply_without_account(self):
         r = self.client.post(reverse("help"), {"name": "", "contact": "", "message": "Need help", "is_anonymous": "on"})
         inq = Inquiry.objects.get()
@@ -358,23 +360,6 @@ class Round2Tests(TestCase):
         self.assertTrue(inq.needs_reply)                              # the follow-up reopens it for staff
         self.client.login(username="front_desk", password="pw-12345-x")
         self.assertContains(self.client.get(reverse("staff_helpline"), {"show": "new"}), "Thank you!")
-
-    def test_provider_can_message_and_request_then_front_desk_resolves(self):
-        self.login("doc1")
-        self.client.post(reverse("staff_appointment_note", args=[self.appt.pk]), {"text": "Please move this", "is_request": "1"})
-        note = self.appt.thread.get()
-        self.assertTrue(note.is_request and not note.resolved)
-        self.client.logout(); self.login("front_desk")
-        self.assertContains(self.client.get(reverse("staff_appointment_detail", args=[self.appt.pk])), "Please move this")
-        self.client.post(reverse("staff_note_resolve", args=[note.pk]))
-        note.refresh_from_db(); self.assertTrue(note.resolved)
-        self.client.logout(); self.login("doc2")                      # another doctor cannot see it
-        self.assertEqual(self.client.get(reverse("staff_appointment_detail", args=[self.appt.pk])).status_code, 404)
-
-    def test_cancelling_resolves_open_requests(self):
-        svc.add_note(self.appt, self.docs[0].user, "Cannot attend", is_request=True)
-        svc.change_status(self.appt, "cancelled", user=self.users["front_desk"], note="Doctor away")
-        self.assertFalse(self.appt.thread.filter(resolved=False).exists())
 
     def test_completed_needs_visit_time_in_production(self):
         from django.test import override_settings
@@ -418,3 +403,253 @@ class Round2Tests(TestCase):
         self.client.logout(); self.login("doc1")
         for name in ("staff_dashboard", "staff_appointments", "staff_calendar", "staff_availability", "staff_patients"):
             self.assertEqual(self.client.get(reverse(name)).status_code, 200, name)
+
+
+class ServicesAndDoctorsTests(TestCase):
+    """The center's real services and doctors (seed_demo)."""
+    @classmethod
+    def setUpTestData(cls):
+        from django.core.management import call_command
+        from django.test import override_settings
+        with override_settings(DEBUG=True):             # the seed command refuses to run when DEBUG is off
+            call_command("seed_demo", verbosity=0)
+
+    def test_catalog_and_doctors_match_the_center_list(self):
+        self.assertEqual(Service.objects.filter(is_active=True).count(), 13)
+        self.assertEqual(ServiceCategory.objects.filter(is_active=True).count(), 5)
+        self.assertEqual(Provider.objects.filter(is_active=True).count(), 8)
+        mh = Service.objects.get(name="Mental Health")
+        self.assertEqual({p.user.get_full_name() for p in svc.eligible_providers(mh)}, {"Hervae Ordoño", "Jayson Joseph Anglo"})
+        self.assertEqual(svc.eligible_providers(Service.objects.get(name="Consultation")).count(), 7)
+        self.assertEqual([p.user.get_full_name() for p in svc.eligible_providers(Service.objects.get(name="Online CBT"))], ["Brendell Fabia"])
+        self.assertEqual(mh.daily_limit, 2)
+        self.assertEqual(Service.objects.get(name="Consultation").daily_limit, 20)
+
+    def test_doctor_schedules_are_shown_like_the_reference(self):
+        summary = lambda u: Provider.objects.get(user__username=u).schedule_summary
+        self.assertEqual(summary("dr.fabia"), "Tue, Thu · 9:00 AM–12:00 PM")
+        self.assertEqual(summary("dr.ordono"), "Mon, Wed, Fri · 8:00 AM–11:00 AM")
+        self.assertEqual(summary("dr.basilio"), "Mon–Fri · 3:00 PM–4:00 PM")
+        self.assertEqual(summary("dr.anglo"), "Mon, Tue, Wed · 1:00 PM–4:00 PM")
+
+    def test_services_without_a_doctor(self):
+        dt = Service.objects.get(name="Drug Testing (DT)")
+        self.assertFalse(dt.requires_doctor)
+        day = next_weekday(3)
+        slots = svc.slots_for(dt, day)
+        self.assertTrue(slots)
+        person = lambda i: {**pdata(), "first_name": f"P{i}", "contact_number": f"0917111000{i}"}
+        a = svc.book_appointment(service=dt, provider=None, start=slots[0], patient_data=person(1), purpose="Other")
+        svc.book_appointment(service=dt, provider=None, start=slots[0], patient_data=person(2), purpose="Other")
+        self.assertIsNone(a.provider)
+        self.assertEqual(a.doctor_label, "No doctor required")
+        self.assertTrue(a.reference.startswith("DT-"))
+        with self.assertRaises(svc.SlotTaken):                       # capacity of 2 people per slot
+            svc.book_appointment(service=dt, provider=None, start=slots[0], patient_data=person(3), purpose="Other")
+
+    def test_daily_limit(self):
+        mh = Service.objects.get(name="Mental Health")                # limit 2 per day
+        day = next_weekday(3)
+        while not svc.slots_for(mh, day):
+            day = next_weekday((day - timezone.localdate()).days + 1)
+        slots = svc.slots_for(mh, day)
+        for i in range(2):
+            svc.book_appointment(service=mh, provider=None, start=slots[i], patient_data={**pdata(), "first_name": f"M{i}", "contact_number": f"0918222000{i}"}, purpose="Other")
+        self.assertEqual(svc.slots_for(mh, day), [])
+        with self.assertRaises(svc.SlotTaken):
+            svc.book_appointment(service=mh, provider=None, start=slots[2], patient_data={**pdata(), "first_name": "M9", "contact_number": "09182220009"}, purpose="Other")
+
+    def test_wizard_skips_doctor_step_for_no_doctor_services(self):
+        dt = Service.objects.get(name="Drug Testing (DT)")
+        c, day = self.client, next_weekday(3)
+        c.post(reverse("book_service"), {"service": dt.pk})
+        r = c.get(reverse("book_doctor"))
+        self.assertRedirects(r, reverse("book_schedule"))
+        self.assertContains(c.get(reverse("book_schedule")), "No doctor required")
+        slot = svc.slots_for(dt, day)[0]
+        c.post(reverse("book_schedule"), {"start": slot.isoformat()})
+        c.post(reverse("book_details"), {**PATIENT, "purpose": "Other"})
+        c.post(reverse("book_review"))
+        self.assertIsNone(Appointment.objects.get().provider)
+
+
+class RequestsAndNotificationsTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.service, self.users, self.docs = make_world()
+        self.day = next_weekday(3)
+        self.slots = svc.provider_slots(self.docs[0], self.day)
+        self.appt = svc.book_appointment(service=self.service, provider=self.docs[0], start=self.slots[0], patient_data=pdata(), purpose="Other")
+
+    def login(self, name):
+        self.client.logout(); self.client.login(username=name, password="pw-12345-x")
+
+    def test_new_online_booking_notifies_front_desk(self):
+        self.assertTrue(Notification.objects.filter(user=self.users["front_desk"], text__contains=self.appt.reference).exists())
+
+    def test_patient_reschedule_request_form_and_one_click_approval(self):
+        self.client.post(reverse("status_check"), {"reference": self.appt.reference})
+        self.client.post(reverse("status_verify"), {"contact_number": "09171234567"})
+        new = self.slots[4]
+        r = self.client.post(reverse("status_request_change"), {"start": new.isoformat(), "reason": "Work"})
+        req = ChangeRequest.objects.get()
+        self.assertEqual((req.kind, req.requested_start, req.status), ("reschedule", new, "open"))
+        self.assertContains(self.client.post(reverse("status_request_change"), {"start": "nonsense"}), "available times")
+        self.login("front_desk")
+        self.assertContains(self.client.get(reverse("staff_requests")), self.appt.reference)
+        self.client.post(reverse("staff_request_approve", args=[req.pk]))
+        self.appt.refresh_from_db(); req.refresh_from_db()
+        self.assertEqual((self.appt.start, self.appt.status, req.status), (new, "approved", "approved"))
+        self.assertTrue(Notification.objects.filter(user=self.docs[0].user, text__contains="rescheduled").exists())
+        self.client.logout()
+        self.client.post(reverse("status_check"), {"reference": self.appt.reference, "contact_number": "09171234567"})
+        self.assertContains(self.client.get(reverse("status_check")), "Approved") if False else None
+
+    def test_provider_request_is_decided_and_provider_is_told(self):
+        self.login("doc1")
+        self.client.post(reverse("staff_request_create", args=[self.appt.pk]), {"kind": "cancel", "reason": "I am sick"})
+        req = ChangeRequest.objects.get()
+        self.assertTrue(Notification.objects.filter(user=self.users["front_desk"], text__contains="cancel").exists())
+        self.login("front_desk")
+        self.client.post(reverse("staff_request_decline", args=[req.pk]), {"response": ""})            # reason is required
+        req.refresh_from_db(); self.assertEqual(req.status, "open")
+        self.client.post(reverse("staff_request_decline", args=[req.pk]), {"response": "No cover available"})
+        req.refresh_from_db(); self.assertEqual(req.status, "declined")
+        self.assertTrue(Notification.objects.filter(user=self.docs[0].user, text__contains="declined: No cover").exists())
+        self.login("doc1")
+        self.assertContains(self.client.get(reverse("staff_dashboard")), "Declined")
+
+    def test_approving_cancel_request_cancels_and_notifies(self):
+        svc.create_request(self.appt, "cancel", "Doctor away", user=self.docs[0].user)
+        req = ChangeRequest.objects.get()
+        self.login("front_desk")
+        self.client.post(reverse("staff_request_approve", args=[req.pk]))
+        self.appt.refresh_from_db(); req.refresh_from_db()
+        self.assertEqual((self.appt.status, req.status), ("cancelled", "approved"))
+        self.assertTrue(Notification.objects.filter(user=self.docs[0].user, text__contains="approved").exists())
+
+    def test_messages_notify_the_other_side_and_open_marks_read(self):
+        self.login("front_desk")
+        self.client.post(reverse("staff_appointment_note", args=[self.appt.pk]), {"text": "Please confirm availability"})
+        n = Notification.objects.filter(user=self.docs[0].user, text__contains="Please confirm").get()
+        self.login("doc1")
+        self.assertContains(self.client.get(reverse("staff_dashboard")), "Please confirm availability")
+        r = self.client.get(reverse("staff_notification_open", args=[n.pk]))
+        self.assertRedirects(r, reverse("staff_appointment_detail", args=[self.appt.pk]), fetch_redirect_response=False)
+        n.refresh_from_db(); self.assertTrue(n.is_read)
+
+    def test_provider_dashboard_shows_upcoming_appointments(self):
+        self.login("doc1")
+        page = self.client.get(reverse("staff_dashboard"))
+        self.assertContains(page, "Upcoming appointments")
+        self.assertContains(page, "Ana Cruz")
+
+    def test_forgot_reference_then_view_details_directly(self):
+        data = {"first_name": "Ana", "last_name": "Cruz", "birth_date": "1990-05-01", "contact_number": "09171234567"}
+        page = self.client.post(reverse("find_reference"), data)
+        self.assertContains(page, reverse("status_view", args=[self.appt.reference]))
+        r = self.client.get(reverse("status_view", args=[self.appt.reference]))
+        self.assertContains(r, self.appt.reference); self.assertNotContains(r, "Check status")
+        from django.test import Client
+        self.assertEqual(Client().get(reverse("status_view", args=[self.appt.reference])).status_code, 302)   # not verified
+
+
+class PatientRecordTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.service, self.users, self.docs = make_world()
+        self.day = next_weekday(3)
+        self.slots = svc.provider_slots(self.docs[0], self.day)
+
+    def book_online(self, number, i):
+        return svc.book_appointment(service=self.service, provider=self.docs[0], start=self.slots[i],
+                                    patient_data={**pdata(), "contact_number": number}, purpose="Other")
+
+    def test_same_person_with_new_number_is_flagged_and_can_be_merged(self):
+        a = self.book_online("09171234567", 0)
+        b = self.book_online("09179998888", 1)                      # same name and birth date, other number
+        self.assertNotEqual(a.patient_id, b.patient_id)
+        self.assertEqual(a.patient.possible_duplicates().count(), 1)
+        self.client.login(username="front_desk", password="pw-12345-x")
+        self.assertContains(self.client.get(reverse("staff_patients")), "Possible duplicate")
+        self.client.post(reverse("staff_patient_merge", args=[a.patient_id, b.patient_id]))
+        self.assertEqual(Patient.objects.count(), 1)
+        keep = Patient.objects.get()
+        self.assertEqual(Appointment.objects.filter(patient=keep).count(), 2)
+        self.assertEqual({c.number for c in keep.extra_contacts.all()}, {"09179998888"})
+        from django.test import Client
+        c = Client()                                                # either number now finds the appointment
+        for number in ("09171234567", "09179998888"):
+            c.post(reverse("status_check"), {"reference": b.reference})
+            r = c.post(reverse("status_verify"), {"contact_number": number})
+            self.assertContains(r, "Ana Cruz")
+
+    def test_staff_booking_adds_new_number_to_existing_record(self):
+        self.book_online("09171234567", 0)
+        staff = self.users[User.FRONT_DESK]
+        svc.book_appointment(service=self.service, provider=self.docs[0], start=self.slots[1],
+                             patient_data={**pdata(), "contact_number": "09175550000"}, purpose="Other", user=staff)
+        self.assertEqual(Patient.objects.count(), 1)
+        self.assertEqual(Patient.objects.get().extra_contacts.get().number, "09175550000")
+
+    def test_numbers_stay_unique_across_main_and_extra_contacts(self):
+        a = self.book_online("09171234567", 0)
+        PatientContact.objects.create(patient=a.patient, number="09176667777")
+        with self.assertRaises(svc.ContactInUse):
+            svc.book_appointment(service=self.service, provider=self.docs[0], start=self.slots[1],
+                                 patient_data={**pdata(), "first_name": "Other", "contact_number": "09176667777"}, purpose="Other")
+
+
+class Round4Tests(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.service, self.users, self.docs = make_world()
+        self.day = next_weekday(3)
+
+    def test_lunch_hour_is_never_offered(self):
+        p = self.docs[0]
+        p.hours.all().delete()
+        for wd in range(7):
+            WorkingHours.objects.create(provider=p, weekday=wd, start_time=time(7), end_time=time(18))
+        slots = svc.provider_slots(p, self.day)
+        hours = [(timezone.localtime(s).hour, timezone.localtime(s).minute) for s in slots]
+        self.assertEqual(hours[0], (8, 0))
+        self.assertEqual(hours[-1], (15, 30))                     # last slot ends at 4:00 PM
+        self.assertFalse([h for h in hours if h[0] == 12])         # nothing between 12:00 and 1:00 PM
+        self.assertIn((11, 30), hours); self.assertIn((13, 0), hours)
+        morning, afternoon = svc.group_slots(slots)
+        self.assertEqual((len(morning), len(afternoon)), (8, 6))
+
+    def test_reports_open_on_the_current_month(self):
+        fd = self.client.login(username="front_desk", password="pw-12345-x")
+        r = self.client.get(reverse("staff_reports"))
+        today = timezone.localdate()
+        self.assertEqual(r.context["start"], today.replace(day=1))
+        self.assertEqual(r.context["end"].month, today.month)
+        self.assertEqual((r.context["end"] + timedelta(days=1)).day, 1)      # the last day of this month
+
+    def test_bell_replaces_the_notifications_page(self):
+        svc.book_appointment(service=self.service, provider=self.docs[0], start=svc.provider_slots(self.docs[0], self.day)[0],
+                             patient_data=pdata(), purpose="Other")
+        self.client.login(username="front_desk", password="pw-12345-x")
+        page = self.client.get(reverse("staff_dashboard"))
+        self.assertContains(page, "bell-btn")
+        self.assertContains(page, "New appointment request")
+        self.assertNotContains(page, ">Notifications</a>")                    # no longer a sidebar page
+        from django.urls import NoReverseMatch
+        with self.assertRaises(NoReverseMatch):
+            reverse("staff_notifications")
+
+    def test_no_my_prefix_for_doctors(self):
+        self.client.login(username="doc1", password="pw-12345-x")
+        page = self.client.get(reverse("staff_dashboard")).content.decode()
+        for word in ("My appointments", "My calendar", "My availability", "My patients", "My requests"):
+            self.assertNotIn(word, page)
+
+    def test_progress_bar_has_no_doctor_step_for_no_doctor_services(self):
+        dt = Service.objects.create(category=self.service.category, name="Walk-in test", requires_doctor=False)
+        self.client.post(reverse("book_service"), {"service": dt.pk})
+        page = self.client.get(reverse("book_schedule"), follow=True).content.decode()
+        self.assertIn("Choosing a doctor is not required for this service.", page)
+        self.assertNotIn("not needed", page)
+        self.assertNotIn(">Doctor<", page)

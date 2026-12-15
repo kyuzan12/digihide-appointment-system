@@ -11,8 +11,10 @@ from django.utils import timezone
 from audit.utils import client_ip, log
 from core.ratelimit import too_many
 from . import services as svc
-from .forms import FindReferenceForm, PatientDetailsForm, StatusCheckForm
-from .models import Appointment, Patient, Provider, Service, ServiceCategory, normalize_phone
+from .forms import ContactVerifyForm, FindReferenceForm, PatientDetailsForm, StatusCheckForm
+from django.db.models import Q
+
+from .models import (Appointment, ChangeRequest, Provider, Service, ServiceCategory, normalize_phone, patients_with_number)
 
 STEPS = ["service", "doctor", "schedule", "details", "review"]
 
@@ -27,9 +29,12 @@ def _url(staff, step, **kw):
 
 def _ctx(request, staff, step, **extra):
     urls = {s: _url(staff, s) for s in STEPS}
+    service = _load_service(request, staff)
+    no_doctor = bool(service and not service.requires_doctor)
     previous = {"service": reverse("staff_dashboard") if staff else reverse("home"), "doctor": urls["service"],
-                "schedule": urls["doctor"], "details": urls["schedule"], "review": urls["details"]}
-    return {"staff_mode": staff, "step": step, "step_no": STEPS.index(step) + 1 if step in STEPS else 0,
+                "schedule": urls["service"] if no_doctor else urls["doctor"], "details": urls["schedule"], "review": urls["details"]}
+    return {"staff_mode": staff, "step": step, "step_no": STEPS.index(step) + 1 if step in STEPS else 0, "no_doctor": no_doctor,
+            "step_display": (STEPS.index(step) if no_doctor and STEPS.index(step) >= 2 else STEPS.index(step) + 1) if step in STEPS else 0,
             "base_template": "base_staff.html" if staff else "base.html", "urls": urls, "back_url": previous.get(step), **extra}
 
 
@@ -104,6 +109,10 @@ def book_doctor(request, staff=False):
     if not service:
         return redirect(_url(staff, "service"))
     st = _state(request, staff)
+    if not service.requires_doctor:                 # nothing to choose: go straight to the date and time
+        _clear(request, staff, "provider_id")
+        _save(request, staff, any_provider=False)
+        return redirect(_url(staff, "schedule"))
     providers = svc.eligible_providers(service)
     if request.method == "POST":
         choice = request.POST.get("provider")
@@ -237,9 +246,9 @@ def book_edit(request, part, staff=False):
             choice = request.POST.get("provider")
             providers = svc.eligible_providers(new_service) if new_service else Provider.objects.none()
             new_provider = providers.filter(pk=choice).first() if (choice or "").isdigit() else None
-            if new_service and (choice == "any" or new_provider):
+            if new_service and (not new_service.requires_doctor or choice == "any" or new_provider):
                 _save(request, staff, service_id=new_service.pk, provider_id=new_provider.pk if new_provider else None,
-                      any_provider=(choice == "any"))
+                      any_provider=(choice == "any" and new_service.requires_doctor))
                 start = _parse_start(st.get("start"))
                 if start and start not in svc.available_slots(new_service, start.date(), new_provider, staff=staff):
                     _clear(request, staff, "start")
@@ -275,7 +284,7 @@ def book_edit_providers(request, staff=False):
     if not service:
         raise Http404
     return render(request, "booking/_provider_select.html", {"providers": svc.eligible_providers(service),
-                  "current": request.GET.get("current")})
+                  "current": request.GET.get("current"), "no_doctor": not service.requires_doctor})
 
 
 def book_success(request, reference):
@@ -287,17 +296,33 @@ def book_success(request, reference):
 
 
 # ---- status check -------------------------------------------------------------------
-def _status_page(request, form, appt, **extra):
-    return render(request, "booking/status.html", {"form": form, "appt": appt, **extra})
-
-
 def _status_appt(request):
     ref = request.session.get("status_reference")
     return (Appointment.objects.select_related("patient", "service", "provider__user").filter(reference=ref).first()
             if ref else None)
 
 
+def _verified(request, appt):
+    """The patient proved who they are (contact number, or the 'forgot my code' check) for this appointment."""
+    return bool(appt) and request.session.get("status_verified") == appt.reference
+
+
+def _status_page(request, form, appt, **extra):
+    ctx = {"form": form, "appt": appt, "back_url": reverse("home"), **extra}
+    if appt:
+        ctx["verified"] = _verified(request, appt)
+        if ctx["verified"]:
+            earliest, last_day = svc.bookable_window()
+            ctx.update(min_date=earliest.date().isoformat(), max_date=last_day.isoformat(), slots_url=reverse("status_slots"),
+                       my_requests=list(appt.requests.all()[:5]),
+                       open_reschedule=appt.requests.filter(status=ChangeRequest.OPEN, kind=ChangeRequest.RESCHEDULE, requested_by=None).exists())
+        else:
+            ctx["verify_form"] = ContactVerifyForm()
+    return render(request, "booking/status.html", ctx)
+
+
 def status_check(request):
+    """Anyone with a reference code can see the status. Changing or cancelling needs the contact number."""
     form = StatusCheckForm(request.POST or None, initial={"reference": request.GET.get("ref", "")})
     appt = None
     if request.method == "POST":
@@ -306,19 +331,58 @@ def status_check(request):
             messages.error(request, "Too many attempts. Please wait a few minutes and try again.")
         elif form.is_valid():
             appt = (Appointment.objects.select_related("patient", "service", "provider__user")
-                    .filter(reference=form.cleaned_data["reference"].strip().upper(),
-                            patient__contact_normalized=normalize_phone(form.cleaned_data["contact_number"])).first())
+                    .filter(reference=form.cleaned_data["reference"].strip().upper()).first())
             if appt:
                 request.session["status_reference"] = appt.reference
             else:
-                messages.error(request, "No appointment found. Check the reference code and contact number.")
+                messages.error(request, "No appointment found. Check the reference code and try again.")
     return _status_page(request, form, appt)
+
+
+def status_verify(request):
+    """The patient types their contact number to unlock cancel / reschedule for the appointment they looked up."""
+    appt = _status_appt(request) if request.method == "POST" else None
+    if not appt:
+        return redirect("status_check")
+    form = ContactVerifyForm(request.POST)
+    if too_many("verify:" + (client_ip(request) or "?"), settings.STATUS_CHECK_MAX_ATTEMPTS, settings.STATUS_CHECK_WINDOW_SECONDS):
+        messages.error(request, "Too many attempts. Please wait a few minutes and try again.")
+    elif form.is_valid() and patients_with_number(normalize_phone(form.cleaned_data["contact_number"])).filter(pk=appt.patient_id).exists():
+        request.session["status_verified"] = appt.reference
+        messages.success(request, "Thank you. You can now change or cancel this appointment.")
+    else:
+        messages.error(request, "That contact number does not match this appointment.")
+    return _status_page(request, StatusCheckForm(), appt)
+
+
+def status_view(request, reference):
+    """Details of an appointment found through 'Forgot my reference code' (identity was already checked there)."""
+    if reference not in request.session.get("verified_refs", []):
+        return redirect(f"{reverse('status_check')}?ref={reference}")
+    request.session["status_reference"] = reference
+    request.session["status_verified"] = reference
+    return _status_page(request, StatusCheckForm(), _status_appt(request), back_url=reverse("find_reference"))
+
+
+def status_slots(request):
+    """HTMX: free times for the patient's own appointment (used by the reschedule request form)."""
+    appt = _status_appt(request)
+    if not appt or not appt.is_active or not _verified(request, appt):
+        raise Http404
+    try:
+        day = date.fromisoformat(request.GET.get("date", ""))
+    except ValueError:
+        return render(request, "booking/_slots.html", _slot_context(appt.service, None, None, False, error="Choose a date."))
+    return render(request, "booking/_slots.html", _slot_context(appt.service, appt.provider, day, False))
 
 
 def status_cancel(request):
     appt = _status_appt(request) if request.method == "POST" else None
     if not appt:
         return redirect("status_check")
+    if not _verified(request, appt):
+        messages.error(request, "Please confirm your contact number first.")
+        return _status_page(request, StatusCheckForm(), appt)
     try:
         svc.change_status(appt, Appointment.CANCELLED, user=None, note=request.POST.get("reason", "").strip(), by_label="Patient")
         messages.success(request, "Your appointment was cancelled.")
@@ -328,18 +392,21 @@ def status_cancel(request):
 
 
 def status_request_change(request):
-    """Patient asks the Front Desk to change the schedule (staff then reschedule or cancel)."""
+    """Patient picks a new date and time on a form. The Front Desk then approves with one click or declines."""
     appt = _status_appt(request) if request.method == "POST" else None
     if not appt:
         return redirect("status_check")
-    text = request.POST.get("message", "").strip()
-    if not appt.is_active:
-        messages.error(request, "This appointment can no longer be changed.")
-    elif not text:
-        messages.error(request, "Please tell us your preferred date or time.")
-    else:
-        svc.add_note(appt, None, f"Patient asked to change the schedule: {text}", is_request=True)
-        messages.success(request, "Request sent. Our staff will contact you or update your schedule. Check this page again later.")
+    if not _verified(request, appt):
+        messages.error(request, "Please confirm your contact number first.")
+        return _status_page(request, StatusCheckForm(), appt)
+    start = _parse_start(request.POST.get("start"))
+    try:
+        if not start or start not in svc.slots_for(appt.service, start.date(), appt.provider, exclude_appointment=appt):
+            raise svc.NotAllowed("Please choose a date and one of the available times.")
+        svc.create_request(appt, ChangeRequest.RESCHEDULE, request.POST.get("reason", ""), user=None, requested_start=start)
+        messages.success(request, "Request sent. You will see the decision on this page. Check again later with your reference code.")
+    except svc.NotAllowed as e:
+        messages.error(request, str(e))
     return _status_page(request, StatusCheckForm(), appt)
 
 
@@ -352,10 +419,11 @@ def find_reference(request):
             messages.error(request, "Too many attempts. Please wait a few minutes and try again.")
         elif form.is_valid():
             d = form.cleaned_data
-            patient = Patient.objects.filter(contact_normalized=normalize_phone(d["contact_number"]),
-                                             first_name__iexact=d["first_name"].strip(), last_name__iexact=d["last_name"].strip(),
-                                             birth_date=d["birth_date"]).first()
-            results = list(patient.appointments.select_related("service", "provider__user").order_by("-start")[:10]) if patient else []
-            if patient:
-                log(request, "reference_lookup", f"patient #{patient.pk}")
+            patients = patients_with_number(normalize_phone(d["contact_number"])).filter(
+                first_name__iexact=d["first_name"].strip(), last_name__iexact=d["last_name"].strip(), birth_date=d["birth_date"])
+            results = list(Appointment.objects.filter(patient__in=patients).select_related("service", "provider__user")
+                           .order_by("-start")[:10])
+            request.session["verified_refs"] = [a.reference for a in results]
+            if results:
+                log(request, "reference_lookup", f"patient #{results[0].patient_id}")
     return render(request, "booking/find_reference.html", {"form": form, "results": results})

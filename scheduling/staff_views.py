@@ -16,8 +16,9 @@ from accounts.decorators import role_required
 from accounts.models import User
 from audit.utils import log
 from . import services as svc
-from .forms import PatientEditForm, TimeOffForm, WorkingHoursForm
-from .models import Appointment, AppointmentNote, Patient, Provider, Service, TimeOff, WorkingHours
+from .forms import ExtraContactForm, PatientEditForm, TimeOffForm, WorkingHoursForm
+from .models import (Appointment, AppointmentNote, ChangeRequest, Notification, Patient, PatientContact, Provider,
+                     Service, TimeOff, WorkingHours, normalize_phone)
 
 FRONT, PROV, ADMIN = User.FRONT_DESK, User.PROVIDER, User.ADMIN
 STAFF_ALL = (FRONT, PROV, ADMIN)
@@ -53,11 +54,13 @@ def dashboard(request):
             Patient.objects.filter(appointments__provider__user=user).distinct().count(),
             todays=qs.filter(start__date=today, status__in=Appointment.ACTIVE_STATUSES).order_by("start")[:10],
             needs_review=qs.filter(status=Appointment.PENDING).order_by("start")[:8] if user.is_front_desk else [])
-        open_requests = AppointmentNote.objects.filter(is_request=True, resolved=False).select_related(
-            "appointment__patient", "author")
-        if user.is_provider_role:
-            open_requests = open_requests.filter(appointment__provider__user=user)
-        ctx["open_requests"] = open_requests.order_by("created_at")[:8]
+        reqs = ChangeRequest.objects.select_related("appointment__patient", "requested_by")
+        if user.is_front_desk:
+            ctx["requests"] = reqs.filter(status=ChangeRequest.OPEN).order_by("created_at")[:8]
+        else:
+            ctx["requests"] = reqs.filter(requested_by=user)[:5]              # my requests and what the front desk decided
+            ctx["upcoming"] = qs.filter(start__gte=timezone.now(), status__in=Appointment.ACTIVE_STATUSES).order_by("start")[:8]
+    ctx["recent_notifications"] = Notification.objects.filter(user=user, is_read=False)[:5]
     return render(request, "staff/dashboard.html", ctx)
 
 
@@ -87,32 +90,94 @@ def appointment_detail(request, pk):
     actions = svc.allowed_actions(request.user, appt)
     return render(request, "staff/appointment_detail.html", {
         "appt": appt, "actions": actions, "log": appt.log.select_related("by"),
-        "thread": appt.thread.select_related("author"), "open_requests": appt.thread.filter(is_request=True, resolved=False).count()})
+        "thread": appt.thread.select_related("author"),
+        "requests": appt.requests.select_related("requested_by", "handled_by"),
+        "open_requests": appt.requests.filter(status=ChangeRequest.OPEN).count(),
+        "duplicates": appt.patient.possible_duplicates().count() if request.user.is_front_desk else 0})
 
 
 @role_required(FRONT, PROV)
 def appointment_note(request, pk):
-    """Message between the Provider and the Front Desk about one appointment. Providers can flag it as a request."""
+    """A short message between the Provider and the Front Desk about one appointment."""
     appt = get_object_or_404(_scoped_appointments(request.user), pk=pk)
     text = request.POST.get("text", "").strip() if request.method == "POST" else ""
     if text:
-        is_request = request.user.is_provider_role and request.POST.get("is_request") == "1"
-        svc.add_note(appt, request.user, text, is_request=is_request)
-        log(request, "appointment_request" if is_request else "appointment_message", appt.reference)
-        messages.success(request, "Request sent to the front desk." if is_request else "Message sent.")
+        svc.add_note(appt, request.user, text)
+        messages.success(request, "Message sent.")
     elif request.method == "POST":
         messages.error(request, "Please type a message.")
     return redirect("staff_appointment_detail", pk=pk)
 
 
+@role_required(PROV)
+def request_create(request, pk):
+    """The doctor asks the front desk to reschedule or cancel."""
+    appt = get_object_or_404(_scoped_appointments(request.user), pk=pk)
+    kind = request.POST.get("kind")
+    reason = request.POST.get("reason", "").strip()
+    try:
+        if request.method != "POST" or kind not in (ChangeRequest.RESCHEDULE, ChangeRequest.CANCEL) or not reason:
+            raise svc.NotAllowed("Choose the type of request and give a short reason.")
+        svc.create_request(appt, kind, reason, user=request.user)
+        log(request, "appointment_request", appt.reference, kind)
+        messages.success(request, "Request sent to the front desk. You will be notified of their decision.")
+    except svc.NotAllowed as e:
+        messages.error(request, str(e))
+    return redirect("staff_appointment_detail", pk=pk)
+
+
 @role_required(FRONT)
-def note_resolve(request, pk):
-    note = get_object_or_404(AppointmentNote, pk=pk, is_request=True)
+def request_approve(request, pk):
+    req = get_object_or_404(ChangeRequest, pk=pk)
     if request.method == "POST":
-        note.resolved = True
-        note.save(update_fields=["resolved"])
-        log(request, "request_resolved", note.appointment.reference)
-    return redirect("staff_appointment_detail", pk=note.appointment_id)
+        try:
+            svc.approve_request(req, request.user)
+            log(request, "request_approved", req.appointment.reference, req.kind)
+            messages.success(request, "Request approved.")
+        except (svc.NotAllowed, svc.SlotTaken) as e:
+            messages.error(request, f"{e} Use Reschedule to pick another time, or decline the request." if isinstance(e, svc.SlotTaken) else str(e))
+    return redirect("staff_appointment_detail", pk=req.appointment_id)
+
+
+@role_required(FRONT)
+def request_decline(request, pk):
+    req = get_object_or_404(ChangeRequest, pk=pk)
+    if request.method == "POST":
+        try:
+            svc.decline_request(req, request.user, request.POST.get("response", ""))
+            log(request, "request_declined", req.appointment.reference)
+            messages.success(request, "Request declined. The requester was notified.")
+        except svc.NotAllowed as e:
+            messages.error(request, str(e))
+    return redirect("staff_appointment_detail", pk=req.appointment_id)
+
+
+@role_required(FRONT, PROV)
+def requests_list(request):
+    qs = ChangeRequest.objects.select_related("appointment__patient", "appointment__service", "requested_by", "handled_by")
+    if request.user.is_provider_role:
+        qs = qs.filter(requested_by=request.user)
+    show = request.GET.get("show", "open")
+    if show == "open":
+        qs = qs.filter(status=ChangeRequest.OPEN)
+    page = Paginator(qs.order_by("-created_at"), 15).get_page(request.GET.get("page"))
+    return render(request, "staff/requests.html", {"page": page, "show": show, "querystring": f"show={show}"})
+
+
+@role_required(FRONT, PROV, ADMIN)
+def notification_open(request, pk):
+    n = get_object_or_404(Notification, pk=pk, user=request.user)
+    if not n.is_read:
+        n.is_read = True
+        n.save(update_fields=["is_read"])
+    return redirect(n.url or "staff_dashboard")
+
+
+@role_required(FRONT, PROV, ADMIN)
+def notifications_read_all(request):
+    if request.method == "POST":
+        Notification.objects.filter(user=request.user, is_read=False).update(is_read=True)
+    return redirect(request.META.get("HTTP_REFERER") or "staff_dashboard")
 
 
 @role_required(FRONT, PROV)
@@ -138,12 +203,12 @@ def appointment_reschedule(request, pk):
     if Appointment.RESCHEDULED not in svc.allowed_actions(request.user, appt):
         messages.error(request, "This appointment can no longer be rescheduled.")
         return redirect("staff_appointment_detail", pk=pk)
-    providers = svc.eligible_providers(appt.service)
+    providers = svc.eligible_providers(appt.service) if appt.service.requires_doctor else Provider.objects.none()
     if request.method == "POST":
         try:
             start = datetime.fromisoformat(request.POST.get("start", ""))
             start = timezone.make_aware(start) if timezone.is_naive(start) else start
-            prov = providers.filter(pk=request.POST.get("provider")).first() or appt.provider
+            prov = (providers.filter(pk=request.POST.get("provider")).first() or appt.provider) if providers else None
             svc.change_status(appt, Appointment.RESCHEDULED, user=request.user, new_start=start, new_provider=prov,
                               note=request.POST.get("reason", "Rescheduled by staff"))
             log(request, "appointment_rescheduled", appt.reference)
@@ -165,8 +230,10 @@ def reschedule_slots(request, pk):
         day = date.fromisoformat(request.GET.get("date", ""))
     except ValueError:
         return render(request, "booking/_slots.html", {"morning": [], "afternoon": [], "error": "Choose a date."})
-    prov = svc.eligible_providers(appt.service).filter(pk=request.GET.get("provider")).first() or appt.provider
-    morning, afternoon = svc.group_slots(svc.provider_slots(prov, day, exclude_appointment=appt, staff=True))
+    prov = None
+    if appt.service.requires_doctor:
+        prov = svc.eligible_providers(appt.service).filter(pk=request.GET.get("provider")).first() or appt.provider
+    morning, afternoon = svc.group_slots(svc.slots_for(appt.service, day, prov, exclude_appointment=appt, staff=True))
     return render(request, "booking/_slots.html", {"morning": morning, "afternoon": afternoon, "day": day})
 
 
@@ -288,8 +355,13 @@ def patient_list(request):
     q = request.GET.get("q", "").strip()
     qs = _scoped_patients(request.user)
     if q:
-        qs = qs.filter(Q(first_name__icontains=q) | Q(last_name__icontains=q) | Q(contact_number__icontains=q))
-    return render(request, "staff/patient_list.html", {"page": Paginator(qs, 20).get_page(request.GET.get("page")), "q": q})
+        qs = qs.filter(Q(first_name__icontains=q) | Q(last_name__icontains=q) | Q(contact_number__icontains=q)
+                       | Q(extra_contacts__number__icontains=q)).distinct()
+    page = Paginator(qs, 20).get_page(request.GET.get("page"))
+    if request.user.is_front_desk:
+        for p in page:
+            p.duplicate_count = p.possible_duplicates().count()
+    return render(request, "staff/patient_list.html", {"page": page, "q": q})
 
 
 @role_required(FRONT, PROV)
@@ -298,7 +370,47 @@ def patient_detail(request, pk):
     history = patient.appointments.select_related("service", "provider__user").order_by("-start")
     if request.user.is_provider_role:
         history = history.filter(provider__user=request.user)
-    return render(request, "staff/patient_detail.html", {"patient": patient, "history": history})
+    ctx = {"patient": patient, "history": history}
+    if request.user.is_front_desk:
+        ctx.update(duplicates=patient.possible_duplicates().prefetch_related("appointments", "extra_contacts"),
+                   extra_contacts=patient.extra_contacts.all(), contact_form=ExtraContactForm(patient=patient))
+    return render(request, "staff/patient_detail.html", ctx)
+
+
+@role_required(FRONT)
+def patient_contact_add(request, pk):
+    patient = get_object_or_404(Patient, pk=pk)
+    form = ExtraContactForm(request.POST or None, patient=patient)
+    if request.method == "POST":
+        if form.is_valid():
+            PatientContact.objects.create(patient=patient, number=form.cleaned_data["number"])
+            log(request, "patient_contact_added", f"patient #{patient.pk}")
+            messages.success(request, "Contact number added.")
+        else:
+            messages.error(request, "; ".join(e for errs in form.errors.values() for e in errs))
+    return redirect("staff_patient_detail", pk=pk)
+
+
+@role_required(FRONT)
+def patient_contact_remove(request, pk):
+    c = get_object_or_404(PatientContact, pk=pk)
+    patient_id = c.patient_id
+    if request.method == "POST":
+        c.delete()
+        log(request, "patient_contact_removed", f"patient #{patient_id}")
+    return redirect("staff_patient_detail", pk=patient_id)
+
+
+@role_required(FRONT)
+def patient_merge(request, pk, dupe_pk):
+    """Combine a duplicate record (same name and birth date, different contact number) into this one."""
+    keep = get_object_or_404(Patient, pk=pk)
+    dupe = get_object_or_404(keep.possible_duplicates(), pk=dupe_pk)
+    if request.method == "POST":
+        svc.merge_patients(keep, dupe, request.user)
+        log(request, "patient_merged", f"patient #{dupe_pk} into #{keep.pk}")
+        messages.success(request, "Records combined. All appointments and contact numbers are now under this patient.")
+    return redirect("staff_patient_detail", pk=pk)
 
 
 @role_required(FRONT)
@@ -320,14 +432,16 @@ def reports(request):
     if not user.can_view_reports:
         raise PermissionDenied
     today = timezone.localdate()
+    first_of_month = today.replace(day=1)
+    last_of_month = (first_of_month + timedelta(days=32)).replace(day=1) - timedelta(days=1)
     try:
         start = date.fromisoformat(request.GET.get("start", ""))
     except ValueError:
-        start = today - timedelta(days=29)
+        start = first_of_month                                  # the report opens on the current month
     try:
         end = date.fromisoformat(request.GET.get("end", ""))
     except ValueError:
-        end = today
+        end = last_of_month
     if end < start:
         start, end = end, start
     qs = Appointment.objects.filter(start__date__gte=start, start__date__lte=end)
@@ -346,7 +460,7 @@ def reports(request):
     labels = dict(Appointment.STATUS_CHOICES)
     status_counts = {r["status"]: r["n"] for r in qs.values("status").annotate(n=Count("id"))}
     names = {p.pk: p.name for p in Provider.objects.select_related("user")}
-    by_doctor = sorted(((names.get(r["provider_id"], "?"), r["n"]) for r in qs.values("provider_id").annotate(n=Count("id"))),
+    by_doctor = sorted(((names.get(r["provider_id"], "No doctor required"), r["n"]) for r in qs.values("provider_id").annotate(n=Count("id"))),
                        key=lambda x: -x[1])
     return render(request, "staff/reports.html", {
         "start": start, "end": end, "total": qs.count(),

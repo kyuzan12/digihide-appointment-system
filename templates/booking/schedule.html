@@ -2,7 +2,7 @@
 {% block content %}
 {% include "booking/_progress.html" %}
 <h1 class="page-title">Select date and time</h1>
-<p class="page-sub mb-3">{{ service.name }} &middot; {% if provider %}{{ provider.name }}{% else %}Any available doctor{% endif %}</p>
+<p class="page-sub mb-3">{{ service.name }} &middot; {% if provider %}{{ provider.name }}{% elif no_doctor %}No doctor required{% else %}Any available doctor{% endif %}</p>
 <form method="post" class="panel">{% csrf_token %}
   <div class="mb-3">{% include "booking/_date_picker.html" %}</div>
   <div id="slots" class="mb-4">{% include "booking/_slots.html" %}</div>

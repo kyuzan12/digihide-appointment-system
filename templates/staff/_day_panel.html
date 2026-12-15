@@ -7,7 +7,7 @@
 <div class="agenda-item {{ a.status }}">
   <div class="d-flex justify-content-between align-items-start gap-2"><div class="fw-semibold">{{ a.start|time:"g:i A" }} - {{ a.end|time:"g:i A" }}</div>
     <span><span class="badge bg-{{ a.status|badge }}">{{ a.get_status_display }}</span>{% if a.overlap %} <span class="badge bg-danger">Overlap</span>{% endif %}</span></div>
-  <div>{{ a.patient.full_name }}</div><div class="small text-muted">{{ a.service.name }} &middot; {{ a.provider.name }}</div>
+  <div>{{ a.patient.full_name }}</div><div class="small text-muted">{{ a.service.name }} &middot; {{ a.doctor_label }}</div>
   <div class="mt-2">{% url 'staff_appointment_detail' a.pk as u %}{% include "partials/view_btn.html" with url=u %}</div>
 </div>
 {% empty %}<p class="text-muted">No appointments on this day.</p>{% endfor %}

@@ -1,6 +1,6 @@
 {% extends "base_staff.html" %}
 {% block content %}
-<div class="page-head"><div><h1 class="page-title">{% if user.is_provider_role %}My availability{% else %}Doctor availability{% endif %}</h1>
+<div class="page-head"><div><h1 class="page-title">{% if user.is_provider_role %}Availability{% else %}Doctor availability{% endif %}</h1>
   <div class="page-sub">Patients can only book inside these hours. Weekends are closed system-wide.</div></div>
   {% if providers %}<div class="actions"><form method="get"><select class="form-select" name="provider" onchange="this.form.submit()">{% for p in providers %}<option value="{{ p.pk }}" {% if p.pk == provider.pk %}selected{% endif %}>{{ p.name }}</option>{% endfor %}</select></form></div>{% endif %}</div>
 {% if not provider %}<p class="text-muted">No providers available.</p>{% else %}

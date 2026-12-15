@@ -1,3 +1,5 @@
+from datetime import time
+
 from django.conf import settings
 from django.db import models
 from django.db.models import Q
@@ -22,10 +24,17 @@ class Service(models.Model):
     name = models.CharField(max_length=120)
     code = models.CharField("Serial number", max_length=6, default="SS",
                             help_text="2-6 letters/digits used at the start of the reference code (SS-YYMMDD-NNNN). 'SS' is a placeholder.")
+    description = models.CharField(max_length=200, blank=True, help_text="One short line shown to patients under the service name.")
+    order = models.PositiveIntegerField(default=0, help_text="Position inside its category (smaller comes first).")
+    requires_doctor = models.BooleanField(default=True, help_text="Untick for services that need no doctor: patients then just pick a date and time.")
+    daily_limit = models.PositiveIntegerField(null=True, blank=True, help_text="Most appointments accepted per day for this service. Leave empty for no limit.")
+    slot_capacity = models.PositiveSmallIntegerField(default=1, help_text="Patients allowed in the same time slot. Only used when no doctor is required.")
+    open_time = models.TimeField(default=time(8, 0), help_text="Service hours. Only used when no doctor is required.")
+    close_time = models.TimeField(default=time(16, 0))
     is_active = models.BooleanField(default=True)
 
     class Meta:
-        ordering = ["category__order", "name"]
+        ordering = ["category__order", "order", "name"]
 
     def __str__(self):
         return self.name
@@ -51,13 +60,35 @@ class Provider(models.Model):
     services = models.ManyToManyField(Service, blank=True, related_name="providers")
     is_head = models.BooleanField(default=False, help_text="Head Doctor (can view reports).")
     is_active = models.BooleanField(default=True)
+    order = models.PositiveIntegerField(default=0, help_text="Position in the doctor list (smaller comes first).")
 
     class Meta:
-        ordering = ["user__last_name", "user__first_name"]
+        ordering = ["order", "user__last_name", "user__first_name"]
 
     @property
     def name(self):
         return f"Dr. {self.user.get_full_name() or self.user.username}"
+
+    @property
+    def initials(self):
+        parts = (self.user.get_full_name() or self.user.username).split()
+        return (parts[0][0] + (parts[-1][0] if len(parts) > 1 else "")).upper()
+
+    @property
+    def schedule_summary(self):
+        """e.g. 'Mon, Wed, Fri · 8:00 AM–11:00 AM' (days with the same hours are grouped)."""
+        names = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+        fmt = lambda t: t.strftime("%I:%M %p").lstrip("0")
+        groups = {}
+        for h in self.hours.all():
+            groups.setdefault((h.start_time, h.end_time), set()).add(h.weekday)
+
+        def days(ds):
+            ds = sorted(ds)
+            if len(ds) >= 5 and ds == list(range(ds[0], ds[-1] + 1)):
+                return f"{names[ds[0]]}–{names[ds[-1]]}"
+            return ", ".join(names[d] for d in ds)
+        return "; ".join(f"{days(d)} · {fmt(s)}–{fmt(e)}" for (s, e), d in sorted(groups.items(), key=lambda kv: min(kv[1])))
 
     def __str__(self):
         return self.name
@@ -123,8 +154,35 @@ class Patient(models.Model):
         parts = [self.first_name, self.middle_name, self.last_name]
         return " ".join(p for p in parts if p)
 
+    @property
+    def masked_name(self):
+        """'Jenard Casuga' -> 'J***** C*****' (shown before the person confirms their contact number)."""
+        return " ".join(w[0] + "*" * (len(w) - 1) for w in [self.first_name, self.last_name] if w)
+
+    def possible_duplicates(self):
+        """Other records with the same name and birth date (usually the same person with another contact number)."""
+        return Patient.objects.filter(first_name__iexact=self.first_name, last_name__iexact=self.last_name,
+                                      birth_date=self.birth_date).exclude(pk=self.pk)
+
     def __str__(self):
         return self.full_name
+
+
+class PatientContact(models.Model):
+    """An extra contact number for a patient (the main one is on the Patient itself)."""
+    patient = models.ForeignKey(Patient, on_delete=models.CASCADE, related_name="extra_contacts")
+    number = models.CharField(max_length=30)
+    normalized = models.CharField(max_length=30, db_index=True, editable=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def save(self, *args, **kwargs):
+        self.normalized = normalize_phone(self.number)
+        super().save(*args, **kwargs)
+
+
+def patients_with_number(normalized):
+    """Every patient who owns this number, as the main or an extra contact."""
+    return Patient.objects.filter(Q(contact_normalized=normalized) | Q(extra_contacts__normalized=normalized)).distinct()
 
 
 class Appointment(models.Model):
@@ -140,7 +198,7 @@ class Appointment(models.Model):
     reference = models.CharField(max_length=20, unique=True, editable=False)
     patient = models.ForeignKey(Patient, on_delete=models.PROTECT, related_name="appointments")
     service = models.ForeignKey(Service, on_delete=models.PROTECT, related_name="appointments")
-    provider = models.ForeignKey(Provider, on_delete=models.PROTECT, related_name="appointments")
+    provider = models.ForeignKey(Provider, null=True, blank=True, on_delete=models.PROTECT, related_name="appointments")
     start = models.DateTimeField(db_index=True)
     purpose = models.CharField(max_length=200)
     notes = models.TextField(blank=True)
@@ -163,6 +221,10 @@ class Appointment(models.Model):
     @property
     def is_active(self):
         return self.status in self.ACTIVE_STATUSES
+
+    @property
+    def doctor_label(self):
+        return self.provider.name if self.provider else "No doctor required"
 
     def __str__(self):
         return self.reference
@@ -201,3 +263,45 @@ class AppointmentNote(models.Model):
     @property
     def role_label(self):
         return self.author.get_role_display() if self.author else "Patient"
+
+
+class ChangeRequest(models.Model):
+    """A structured request to reschedule or cancel. Raised by the patient (status page) or the doctor, decided by the Front Desk."""
+    RESCHEDULE, CANCEL = "reschedule", "cancel"
+    KIND_CHOICES = [(RESCHEDULE, "Reschedule"), (CANCEL, "Cancel")]
+    OPEN, APPROVED, DECLINED, CLOSED = "open", "approved", "declined", "closed"
+    STATUS_CHOICES = [(OPEN, "Open"), (APPROVED, "Approved"), (DECLINED, "Declined"), (CLOSED, "Closed")]
+
+    appointment = models.ForeignKey(Appointment, on_delete=models.CASCADE, related_name="requests")
+    kind = models.CharField(max_length=12, choices=KIND_CHOICES)
+    requested_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    requested_start = models.DateTimeField(null=True, blank=True)
+    reason = models.CharField(max_length=300, blank=True)
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default=OPEN, db_index=True)
+    response = models.CharField(max_length=300, blank=True)
+    handled_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    handled_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+
+    @property
+    def requester_label(self):
+        return self.requested_by.display_name if self.requested_by else "Patient"
+
+    @property
+    def is_open(self):
+        return self.status == self.OPEN
+
+
+class Notification(models.Model):
+    """In-app alert for a staff member: shows as an unread count until it is opened."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="notifications")
+    text = models.CharField(max_length=200)
+    url = models.CharField(max_length=200, blank=True)
+    is_read = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]

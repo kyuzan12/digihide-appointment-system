@@ -4,8 +4,8 @@ from datetime import date
 from django import forms
 
 from accounts.forms import BootstrapMixin
-from .models import (AppointmentPurpose, Patient, Provider, Service, ServiceCategory, TimeOff,
-                     WorkingHours, normalize_phone)
+from .models import (AppointmentPurpose, Patient, PatientContact, Provider, Service, ServiceCategory, TimeOff,
+                     WorkingHours, normalize_phone, patients_with_number)
 
 DATE_FORMAT = "%Y-%m-%d"
 
@@ -18,7 +18,7 @@ def validate_ph_mobile(value):
 
 def contact_in_use(number, first_name=None, last_name=None, birth_date=None, exclude_pk=None):
     """True if the number belongs to a *different* patient (a returning patient may reuse their own number)."""
-    qs = Patient.objects.filter(contact_normalized=normalize_phone(number))
+    qs = patients_with_number(normalize_phone(number))
     if exclude_pk:
         qs = qs.exclude(pk=exclude_pk)
     if first_name and last_name and birth_date:
@@ -76,8 +76,17 @@ class PatientDetailsForm(BootstrapMixin, forms.Form):
 
 
 class StatusCheckForm(BootstrapMixin, forms.Form):
-    reference = forms.CharField(max_length=20, label="Reference code", help_text="Example: SS-261208-0001")
-    contact_number = forms.CharField(label="Contact number", widget=phone_widget(), validators=[validate_ph_mobile])
+    reference = forms.CharField(max_length=20, label="Reference code", help_text="Example: ABI-261210-0001")
+
+    def __init__(self, *a, **kw):
+        super().__init__(*a, **kw)
+        self._style()
+
+
+class ContactVerifyForm(BootstrapMixin, forms.Form):
+    """Confirms who is asking before they can change or cancel an appointment."""
+    contact_number = forms.CharField(label="Contact number", widget=phone_widget(), validators=[validate_ph_mobile],
+                                     help_text="The number you used when booking.")
 
     def __init__(self, *a, **kw):
         super().__init__(*a, **kw)
@@ -130,7 +139,10 @@ class CategoryForm(BootstrapMixin, forms.ModelForm):
 class ServiceForm(BootstrapMixin, forms.ModelForm):
     class Meta:
         model = Service
-        fields = ["category", "name", "code", "is_active"]
+        fields = ["category", "name", "code", "description", "order", "requires_doctor", "daily_limit", "slot_capacity",
+                  "open_time", "close_time", "is_active"]
+        widgets = {"open_time": forms.TimeInput(attrs={"type": "time"}, format="%H:%M"),
+                   "close_time": forms.TimeInput(attrs={"type": "time"}, format="%H:%M")}
 
     def __init__(self, *a, **kw):
         super().__init__(*a, **kw)
@@ -140,6 +152,8 @@ class ServiceForm(BootstrapMixin, forms.ModelForm):
         code = self.cleaned_data["code"].strip().upper()
         if not re.fullmatch(r"[A-Z0-9]{2,6}", code):
             raise forms.ValidationError("Use 2 to 6 letters or digits, no spaces or dashes.")
+        if code != "SS" and Service.objects.filter(code=code).exclude(pk=self.instance.pk).exists():
+            raise forms.ValidationError("Another service already uses this serial number.")
         return code
 
 
@@ -156,7 +170,7 @@ class PurposeForm(BootstrapMixin, forms.ModelForm):
 class ProviderForm(BootstrapMixin, forms.ModelForm):
     class Meta:
         model = Provider
-        fields = ["user", "specialty", "services", "is_head", "is_active"]
+        fields = ["user", "specialty", "services", "order", "is_head", "is_active"]
         widgets = {"services": forms.CheckboxSelectMultiple}
 
     def __init__(self, *a, **kw):
@@ -164,6 +178,7 @@ class ProviderForm(BootstrapMixin, forms.ModelForm):
         from accounts.models import User
         self._style()
         self.fields["services"].widget.attrs["class"] = "form-check-input"
+        self.fields["services"].queryset = Service.objects.filter(requires_doctor=True)
         self.fields["services"].required = True
         self.fields["services"].help_text = "The doctor only appears for the services you tick."
         self.fields["is_head"].label, self.fields["is_active"].label = "Head Doctor", "Active"
@@ -211,3 +226,18 @@ class TimeOffForm(BootstrapMixin, forms.ModelForm):
         if d.get("start_date") and d.get("end_date") and d["end_date"] < d["start_date"]:
             raise forms.ValidationError("End date cannot be before start date.")
         return d
+
+
+class ExtraContactForm(BootstrapMixin, forms.Form):
+    number = forms.CharField(label="Contact number", widget=phone_widget(), validators=[validate_ph_mobile])
+
+    def __init__(self, *a, patient=None, **kw):
+        super().__init__(*a, **kw)
+        self.patient = patient
+        self._style()
+
+    def clean_number(self):
+        n = self.cleaned_data["number"]
+        if contact_in_use(n, exclude_pk=None) and not (self.patient and self.patient.contact_normalized == normalize_phone(n)):
+            raise forms.ValidationError("This number is already registered.")
+        return n

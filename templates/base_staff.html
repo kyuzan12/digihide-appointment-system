@@ -3,23 +3,26 @@
 {% with url=request.resolver_match.url_name path=request.path %}
 <div class="staff-shell">
   <nav class="sidebar sidebar-offcanvas offcanvas-lg offcanvas-start" id="sidebar" tabindex="-1">
-    <div class="brand d-flex justify-content-between align-items-center">DigiHIDE Staff
+    <div class="brand d-flex justify-content-between align-items-center">
+      <span class="d-flex align-items-center gap-2">{% include "staff/_bell.html" with extra_class="d-none d-lg-block" %}DigiHIDE Staff</span>
       <button type="button" class="btn-close btn-close-white d-lg-none" data-bs-dismiss="offcanvas" data-bs-target="#sidebar"></button></div>
     <ul class="nav flex-column pt-2">
       <li><a class="nav-link {% if url == 'staff_dashboard' %}active{% endif %}" href="{% url 'staff_dashboard' %}">Dashboard</a></li>
       {% if user.is_front_desk %}
         <li><a class="nav-link {% if url == 'staff_calendar' %}active{% endif %}" href="{% url 'staff_calendar' %}">Calendar</a></li>
         <li><a class="nav-link {% if 'appointments' in path %}active{% endif %}" href="{% url 'staff_appointments' %}">Appointments</a></li>
+        <li><a class="nav-link {% if 'requests' in path %}active{% endif %}" href="{% url 'staff_requests' %}">Requests{% if open_requests_count %}<span class="badge rounded-pill">{{ open_requests_count }}</span>{% endif %}</a></li>
         <li><a class="nav-link {% if '/staff/book' in path %}active{% endif %}" href="{% url 'staff_book_service' %}">New booking</a></li>
         <li><a class="nav-link {% if url == 'staff_availability' %}active{% endif %}" href="{% url 'staff_availability' %}">Doctor availability</a></li>
         <li><a class="nav-link {% if 'patients' in path %}active{% endif %}" href="{% url 'staff_patients' %}">Patients</a></li>
         <li><a class="nav-link {% if 'helpline' in path %}active{% endif %}" href="{% url 'staff_helpline' %}">Helpline</a></li>
         <li><a class="nav-link {% if url == 'staff_reports' %}active{% endif %}" href="{% url 'staff_reports' %}">Reports</a></li>
       {% elif user.is_provider_role %}
-        <li><a class="nav-link {% if 'appointments' in path %}active{% endif %}" href="{% url 'staff_appointments' %}">My appointments</a></li>
-        <li><a class="nav-link {% if url == 'staff_calendar' %}active{% endif %}" href="{% url 'staff_calendar' %}">My calendar</a></li>
-        <li><a class="nav-link {% if url == 'staff_availability' %}active{% endif %}" href="{% url 'staff_availability' %}">My availability</a></li>
-        <li><a class="nav-link {% if 'patients' in path %}active{% endif %}" href="{% url 'staff_patients' %}">My patients</a></li>
+        <li><a class="nav-link {% if 'appointments' in path %}active{% endif %}" href="{% url 'staff_appointments' %}">Appointments</a></li>
+        <li><a class="nav-link {% if url == 'staff_calendar' %}active{% endif %}" href="{% url 'staff_calendar' %}">Calendar</a></li>
+        <li><a class="nav-link {% if 'requests' in path %}active{% endif %}" href="{% url 'staff_requests' %}">Requests{% if open_requests_count %}<span class="badge rounded-pill">{{ open_requests_count }}</span>{% endif %}</a></li>
+        <li><a class="nav-link {% if url == 'staff_availability' %}active{% endif %}" href="{% url 'staff_availability' %}">Availability</a></li>
+        <li><a class="nav-link {% if 'patients' in path %}active{% endif %}" href="{% url 'staff_patients' %}">Patients</a></li>
         {% if user.is_head_doctor %}<li><a class="nav-link {% if url == 'staff_reports' %}active{% endif %}" href="{% url 'staff_reports' %}">Reports</a></li>{% endif %}
       {% elif user.is_admin_role %}
         <li class="nav-heading">People</li>
@@ -45,6 +48,7 @@
   <div class="staff-main">
     <div class="staff-topbar d-lg-none d-flex align-items-center px-3 py-2">
       <button class="btn btn-outline-light btn-sm" type="button" data-bs-toggle="offcanvas" data-bs-target="#sidebar">&#9776; Menu</button>
+      {% include "staff/_bell.html" with extra_class="ms-2" %}
       <span class="text-white fw-semibold ms-3">DigiHIDE Staff</span>
     </div>
     <main class="staff-content">

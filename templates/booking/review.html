@@ -6,7 +6,7 @@
 <div class="panel mb-3">
   <div class="d-flex justify-content-between align-items-start"><h2 class="panel-title mb-0">Service and doctor</h2>
     <button type="button" class="btn btn-sm btn-outline-primary" hx-get="{{ edit_urls.service }}" hx-target="#editModalBody" data-bs-toggle="modal" data-bs-target="#editModal">Edit</button></div>
-  <p>{{ service.name }}<br>{% if provider %}{{ provider.name }}{% else %}Any available doctor{% endif %}</p>
+  <p>{{ service.name }}<br>{% if provider %}{{ provider.name }}{% elif no_doctor %}No doctor required{% else %}Any available doctor{% endif %}</p>
   <div class="divider"></div>
   <div class="d-flex justify-content-between align-items-start"><h2 class="panel-title mb-0">Schedule</h2>
     <button type="button" class="btn btn-sm btn-outline-primary" hx-get="{{ edit_urls.schedule }}" hx-target="#editModalBody" data-bs-toggle="modal" data-bs-target="#editModal">Edit</button></div>

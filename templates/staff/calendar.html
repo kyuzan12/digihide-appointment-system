@@ -2,7 +2,7 @@
 {% load ui %}
 {% block content %}
 <div class="page-head">
-  <div><h1 class="page-title">{% if user.is_provider_role %}My calendar{% else %}Calendar{% endif %}</h1><div class="page-sub">{{ nav.label }}. Click a day to see its schedule.</div></div>
+  <div><h1 class="page-title">{% if user.is_provider_role %}Calendar{% else %}Calendar{% endif %}</h1><div class="page-sub">{{ nav.label }}. Click a day to see its schedule.</div></div>
   <div class="actions">
     <div class="btn-group">
       <a class="btn btn-sm {% if view == 'month' %}btn-primary{% else %}btn-outline-primary{% endif %}" href="?view=month&month={{ month_value }}&provider={{ prov }}">Month</a>

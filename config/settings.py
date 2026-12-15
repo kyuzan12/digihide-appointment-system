@@ -75,6 +75,7 @@ TEMPLATES = [
                 'django.template.context_processors.request',
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
+                'scheduling.context.staff_badges',
             ],
         },
     },
@@ -161,6 +162,8 @@ APPOINTMENT_SLOT_MINUTES = 30
 BOOKING_MIN_LEAD_HOURS = 2        # earliest bookable time = now + this many hours
 BOOKING_MAX_DAYS_AHEAD = 60       # furthest bookable date
 BOOKING_CLOSED_WEEKDAYS = (5, 6)  # Saturday, Sunday: no bookings (Monday = 0)
+# Bookable hours (24h). The 12:00-13:00 lunch hour is never offered. Each slot must fit fully inside one session.
+BOOKING_SESSIONS = (((8, 0), (12, 0)), ((13, 0), (16, 0)))
 
 # Status-check lookups: max attempts per IP within the window (seconds)
 STATUS_CHECK_MAX_ATTEMPTS = 10

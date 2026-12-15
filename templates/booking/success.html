@@ -14,7 +14,7 @@
     <dt class="col-4">Service</dt><dd class="col-8">{{ appt.service.name }}</dd>
     <dt class="col-4">Purpose</dt><dd class="col-8">{{ appt.purpose }}</dd>
     <dt class="col-4">Date &amp; time</dt><dd class="col-8">{{ appt.start|date:"F j, Y" }} &middot; {{ appt.start|time:"g:i A" }}</dd>
-    <dt class="col-4">Doctor</dt><dd class="col-8 mb-0">{{ appt.provider.name }}</dd>
+    <dt class="col-4">Doctor</dt><dd class="col-8 mb-0">{{ appt.doctor_label }}</dd>
   </dl>
 </div>
 <div class="d-flex gap-2 justify-content-center mt-3 no-print"><button class="btn btn-outline-secondary" onclick="window.print()">Print slip</button><a class="btn btn-primary" href="{% url 'home' %}">Done</a></div>
