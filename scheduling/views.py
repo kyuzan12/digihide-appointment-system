@@ -1,4 +1,5 @@
 """Public (patient) side: booking wizard, edit pop-ups, success page, and status check. No patient accounts."""
+import json
 from datetime import date, datetime
 
 from django.conf import settings
@@ -80,6 +81,12 @@ def _slot_context(service, provider, day, staff, selected=None, error=None):
     return {"morning": morning, "afternoon": afternoon, "day": day, "selected": selected, "error": error}
 
 
+def _dates_context(service, provider, staff, exclude=None):
+    """Dates the calendar may offer: only days that have a free slot for this choice."""
+    dates = svc.available_dates(service, provider, staff=staff, exclude_appointment=exclude)
+    return {"enabled_json": json.dumps(dates), "no_dates": not dates}
+
+
 def _hx_redirect(url):
     resp = HttpResponse(status=200)
     resp["HX-Redirect"] = url
@@ -153,7 +160,7 @@ def book_schedule(request, staff=False):
     return render(request, "booking/schedule.html", _ctx(
         request, staff, "schedule", service=service, provider=provider,
         min_date=earliest.date().isoformat(), max_date=last_day.isoformat(), slots_url=_url(staff, "slots"),
-        initial_date=day.isoformat() if day else "",
+        initial_date=day.isoformat() if day else "", **_dates_context(service, provider, staff),
         **_slot_context(service, provider, day, staff, selected=current)))
 
 
@@ -261,7 +268,7 @@ def book_edit(request, part, staff=False):
         earliest, last_day = svc.bookable_window(staff)
         ctx.update(service=service, provider=provider, min_date=earliest.date().isoformat(), max_date=last_day.isoformat(),
                    slots_url=_url(staff, "slots"), initial_date=day.isoformat() if day else "",
-                   **_slot_context(service, provider, day, staff, selected=current))
+                   **_dates_context(service, provider, staff), **_slot_context(service, provider, day, staff, selected=current))
         if request.method == "POST":
             start = _parse_start(request.POST.get("start"))
             if start and start in svc.available_slots(service, start.date(), provider, staff=staff):
@@ -314,6 +321,7 @@ def _status_page(request, form, appt, **extra):
         if ctx["verified"]:
             earliest, last_day = svc.bookable_window()
             ctx.update(min_date=earliest.date().isoformat(), max_date=last_day.isoformat(), slots_url=reverse("status_slots"),
+                       **_dates_context(appt.service, appt.provider, False, exclude=appt),
                        my_requests=list(appt.requests.all()[:5]),
                        open_reschedule=appt.requests.filter(status=ChangeRequest.OPEN, kind=ChangeRequest.RESCHEDULE, requested_by=None).exists())
         else:

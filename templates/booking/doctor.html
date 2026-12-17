@@ -1,14 +1,14 @@
 {% extends base_template %}
 {% block content %}
 {% include "booking/_progress.html" %}
-<h1 class="page-title">Choose a doctor</h1>
+<h1 class="page-title">Choose a Doctor</h1>
 <p class="page-sub mb-3">Service: <strong>{{ service.name }}</strong></p>
 <form method="post">{% csrf_token %}
-  <label class="doctor-card mb-2"><input class="form-check-input" type="radio" name="provider" value="any" {% if current == 'any' %}checked{% endif %} required>
-    <span class="avatar">&#9733;</span><span><strong>Any available doctor</strong><span class="d-block small text-muted">Get the earliest available schedule</span></span></label>
+  <label class="doctor-card mb-2" data-dblsubmit><input class="form-check-input" type="radio" name="provider" value="any" {% if current == 'any' %}checked{% endif %} required>
+    <span class="avatar">&#9733;</span><span><strong>Any Available Doctor</strong><span class="d-block small text-muted">Get the Earliest Available Schedule</span></span></label>
   <div class="row g-2 mb-4">
     {% for p in providers %}
-    <div class="col-md-6"><label class="doctor-card h-100"><input class="form-check-input" type="radio" name="provider" value="{{ p.pk }}" {% if current == p.pk %}checked{% endif %}>
+    <div class="col-md-6"><label class="doctor-card h-100" data-dblsubmit><input class="form-check-input" type="radio" name="provider" value="{{ p.pk }}" {% if current == p.pk %}checked{% endif %}>
       <span class="avatar">{{ p.initials }}</span><span><strong>{{ p.name }}</strong><span class="d-block small text-muted">{{ p.schedule_summary }}</span></span></label></div>
     {% endfor %}
   </div>

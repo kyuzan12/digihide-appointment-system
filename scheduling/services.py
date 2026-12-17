@@ -1,5 +1,6 @@
 """Business rules: slot availability, booking, status changes, requests, and patient records.
 Views call these functions so the rules live in one place."""
+from collections import Counter
 from datetime import datetime, timedelta
 
 from django.conf import settings
@@ -121,6 +122,44 @@ def slots_for(service, day, provider=None, exclude_appointment=None, staff=False
     for p in providers:
         result.update(provider_slots(p, day, exclude_appointment, staff))
     return sorted(result)
+
+
+def available_dates(service, provider=None, staff=False, exclude_appointment=None):
+    """ISO dates inside the booking window that still have at least one free slot, so the calendar can
+    offer only those dates. Works for one doctor, any doctor, or services that need no doctor."""
+    earliest, last_day = bookable_window(staff)
+    first = earliest.date()
+    days = [first + timedelta(days=i) for i in range((last_day - first).days + 1)]
+    days = [d for d in days if d.weekday() not in settings.BOOKING_CLOSED_WEEKDAYS]
+    if not days:
+        return []
+    window = Appointment.objects.filter(status__in=Appointment.ACTIVE_STATUSES, start__date__gte=days[0], start__date__lte=days[-1]) \
+        .exclude(pk=getattr(exclude_appointment, "pk", None))
+    service_starts = [timezone.localtime(t) for t in window.filter(service=service).values_list("start", flat=True)]
+    per_day = Counter(t.date() for t in service_starts)
+    result = []
+    if not service.requires_doctor:
+        counts = Counter(service_starts)
+        for d in days:
+            if service.daily_limit and per_day[d] >= service.daily_limit:
+                continue
+            if any(counts.get(s, 0) < max(service.slot_capacity, 1) for s in _blocks(d, service.open_time, service.close_time, earliest)):
+                result.append(d)
+        return [d.isoformat() for d in result]
+    providers = [provider] if provider else list(eligible_providers(service))
+    taken = {p.pk: set() for p in providers}
+    for pid, t in window.filter(provider__in=providers).values_list("provider_id", "start"):
+        taken[pid].add(timezone.localtime(t))
+    off = {p.pk: list(p.time_off.values_list("start_date", "end_date")) for p in providers}
+    hours = {p.pk: list(p.hours.all()) for p in providers}
+    for d in days:
+        if service.daily_limit and per_day[d] >= service.daily_limit:
+            continue
+        if any(not any(a <= d <= b for a, b in off[p.pk]) and any(
+                h.weekday == d.weekday() and any(s not in taken[p.pk] for s in _blocks(d, h.start_time, h.end_time, earliest))
+                for h in hours[p.pk]) for p in providers):
+            result.append(d)
+    return [d.isoformat() for d in result]
 
 
 def available_slots(service, day, provider=None, staff=False):

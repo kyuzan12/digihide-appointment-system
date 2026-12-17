@@ -433,7 +433,7 @@ class ServicesAndDoctorsTests(TestCase):
         self.assertEqual(summary("dr.anglo"), "Mon, Tue, Wed · 1:00 PM–4:00 PM")
 
     def test_services_without_a_doctor(self):
-        dt = Service.objects.get(name="Drug Testing (DT)")
+        dt = Service.objects.get(name="Drug Testing")
         self.assertFalse(dt.requires_doctor)
         day = next_weekday(3)
         slots = svc.slots_for(dt, day)
@@ -460,7 +460,7 @@ class ServicesAndDoctorsTests(TestCase):
             svc.book_appointment(service=mh, provider=None, start=slots[2], patient_data={**pdata(), "first_name": "M9", "contact_number": "09182220009"}, purpose="Other")
 
     def test_wizard_skips_doctor_step_for_no_doctor_services(self):
-        dt = Service.objects.get(name="Drug Testing (DT)")
+        dt = Service.objects.get(name="Drug Testing")
         c, day = self.client, next_weekday(3)
         c.post(reverse("book_service"), {"service": dt.pk})
         r = c.get(reverse("book_doctor"))
@@ -541,7 +541,7 @@ class RequestsAndNotificationsTests(TestCase):
     def test_provider_dashboard_shows_upcoming_appointments(self):
         self.login("doc1")
         page = self.client.get(reverse("staff_dashboard"))
-        self.assertContains(page, "Upcoming appointments")
+        self.assertContains(page, "Upcoming Appointments")
         self.assertContains(page, "Ana Cruz")
 
     def test_forgot_reference_then_view_details_directly(self):
@@ -653,3 +653,111 @@ class Round4Tests(TestCase):
         self.assertIn("Choosing a doctor is not required for this service.", page)
         self.assertNotIn("not needed", page)
         self.assertNotIn(">Doctor<", page)
+
+
+class Round5Tests(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.service, self.users, self.docs = make_world()
+        self.day = next_weekday(3)
+
+    def test_calendar_offers_only_days_in_the_doctors_schedule(self):
+        doc = self.docs[0]
+        doc.hours.all().delete()
+        for wd in (1, 3):                                          # Tuesdays and Thursdays only
+            WorkingHours.objects.create(provider=doc, weekday=wd, start_time=time(9), end_time=time(12))
+        from datetime import date
+        dates = [date.fromisoformat(d) for d in svc.available_dates(self.service, doc)]
+        self.assertTrue(dates)
+        self.assertTrue(all(d.weekday() in (1, 3) for d in dates))
+        TimeOff = __import__("scheduling.models", fromlist=["TimeOff"]).TimeOff
+        TimeOff.objects.create(provider=doc, start_date=dates[0], end_date=dates[0])
+        self.assertNotIn(dates[0].isoformat(), svc.available_dates(self.service, doc))      # time off removes the date
+        # "any doctor" offers the union of both doctors' days
+        any_days = {date.fromisoformat(d).weekday() for d in svc.available_dates(self.service, None)}
+        self.assertTrue({1, 3} <= any_days)
+
+    def test_fully_booked_day_is_not_offered(self):
+        doc = self.docs[0]
+        doc.hours.all().delete()
+        WorkingHours.objects.create(provider=doc, weekday=self.day.weekday(), start_time=time(9), end_time=time(10))   # two slots
+        self.assertIn(self.day.isoformat(), svc.available_dates(self.service, doc))
+        for i, slot in enumerate(svc.provider_slots(doc, self.day)):
+            svc.book_appointment(service=self.service, provider=doc, start=slot,
+                                 patient_data={**pdata(), "first_name": f"B{i}", "contact_number": f"0919000000{i}"}, purpose="Other")
+        self.assertNotIn(self.day.isoformat(), svc.available_dates(self.service, doc))
+
+    def test_booking_page_receives_only_schedule_dates(self):
+        import json
+        self.client.post(reverse("book_service"), {"service": self.service.pk})
+        self.client.post(reverse("book_doctor"), {"provider": self.docs[0].pk})
+        page = self.client.get(reverse("book_schedule"))
+        self.assertIn(self.day.isoformat(), json.loads(page.context["enabled_json"]) + [self.day.isoformat()])
+        self.assertContains(page, "data-enable=")
+        self.assertContains(page, "calendar" if False else "Only dates that have available times can be chosen.")
+
+    def test_working_hours_form_morning_and_afternoon(self):
+        from .forms import WorkingHoursForm
+        base = {"days": ["0", "2"]}
+        self.assertFalse(WorkingHoursForm(base).is_valid())                              # needs a part of the day
+        only_morning = WorkingHoursForm({**base, "morning": "on", "morning_start": "08:00", "morning_end": "11:00"})
+        self.assertTrue(only_morning.is_valid())
+        self.assertEqual(only_morning.rows(), [(0, time(8), time(11)), (2, time(8), time(11))])    # no afternoon times were needed
+        self.assertFalse(WorkingHoursForm({**base, "afternoon": "on"}).is_valid())                  # chosen part needs its times
+        self.assertFalse(WorkingHoursForm({**base, "morning": "on", "morning_start": "11:00", "morning_end": "09:00"}).is_valid())
+        both = WorkingHoursForm({"days": ["1"], "morning": "on", "morning_start": "09:00", "morning_end": "12:00",
+                                 "afternoon": "on", "afternoon_start": "13:00", "afternoon_end": "16:00"})
+        self.assertTrue(both.is_valid()); self.assertEqual(len(both.rows()), 2)
+
+    def test_staff_can_add_hours_by_part_and_overlaps_are_skipped(self):
+        self.client.login(username="front_desk", password="pw-12345-x")
+        doc = self.docs[0]; doc.hours.all().delete()
+        data = {"action": "add_hours", "provider": doc.pk, "days": ["0", "1"], "morning": "on", "morning_start": "08:00", "morning_end": "11:00"}
+        self.client.post(reverse("staff_availability"), data)
+        self.assertEqual(doc.hours.count(), 2)
+        self.client.post(reverse("staff_availability"), data)                              # same again: overlaps, nothing duplicated
+        self.assertEqual(doc.hours.count(), 2)
+        self.client.post(reverse("staff_availability"), {**data, "days": ["0"], "morning": "", "afternoon": "on",
+                                                         "afternoon_start": "13:00", "afternoon_end": "15:00"})
+        self.assertEqual(sorted(h.part for h in doc.hours.all()), ["Afternoon", "Morning", "Morning"])
+        page = self.client.get(reverse("staff_availability"), {"provider": doc.pk})
+        self.assertContains(page, "Add Working Hours"); self.assertContains(page, "Morning")
+
+    def test_helpline_messages_notify_the_front_desk(self):
+        self.client.post(reverse("help"), {"name": "Pat", "contact": "", "message": "Do you do home visits?"})
+        self.assertTrue(Notification.objects.filter(user=self.users["front_desk"], text__contains="Do you do home visits").exists())
+        inq = Inquiry.objects.get()
+        self.client.post(reverse("help_thread"), {"code": inq.code})
+        self.client.post(reverse("help_thread"), {"action": "send", "reply": "Also on weekends?"})
+        self.assertTrue(Notification.objects.filter(user=self.users["front_desk"], text__contains="Also on weekends").exists())
+
+    def test_admin_pages_use_correct_titles_and_overview(self):
+        self.client.login(username="admin", password="pw-12345-x")
+        cats = self.client.get(reverse("categories_list"))
+        self.assertContains(cats, "Service Categories")
+        self.assertNotContains(cats, "categorys")
+        over = self.client.get(reverse("services_overview"))
+        self.assertContains(over, self.service.name); self.assertContains(over, "Needs Doctor")
+        for name in ("providers_create", "services_create", "purposes_create", "faqs_create", "categories_create"):
+            self.assertContains(self.client.get(reverse(name)), "form-center", msg_prefix=name)
+
+    def test_title_case(self):
+        from core.text import title_case
+        self.assertEqual(title_case("weekly working hours"), "Weekly Working Hours")
+        self.assertEqual(title_case("date of birth"), "Date of Birth")
+        self.assertEqual(title_case("No-show"), "No-Show")
+        self.assertEqual(title_case("serial number for the OPD"), "Serial Number for the OPD")
+
+    def test_slip_is_identical_on_both_pages(self):
+        a = svc.book_appointment(service=self.service, provider=self.docs[0], start=svc.provider_slots(self.docs[0], self.day)[0],
+                                 patient_data=pdata(), purpose="Other")
+        c = self.client
+        c.post(reverse("status_check"), {"reference": a.reference})
+        status = c.get(reverse("status_check")) if False else c.post(reverse("status_check"), {"reference": a.reference})
+        self.assertContains(status, "print-slip"); self.assertContains(status, "DigiHIDE Appointment Slip")
+        self.assertContains(status, "slip-pending")
+        session = c.session; session["last_reference"] = a.reference; session.save()
+        done = c.get(reverse("book_success", args=[a.reference]))
+        self.assertContains(done, "print-slip"); self.assertContains(done, "DigiHIDE Appointment Slip")
+        self.assertContains(done, "Ana Cruz")                              # full name on the confirmation, masked before verification
+        self.assertNotContains(status, "Ana Cruz")

@@ -7,19 +7,19 @@
 <div class="panel mb-3"><dl class="row mb-0">
   <dt class="col-4 col-md-2">Contact</dt><dd class="col-8 col-md-10">{{ patient.contact_number }}{% if patient.email %} &middot; {{ patient.email }}{% endif %}{% for c in extra_contacts %}<br><span class="text-muted">Also: {{ c.number }}</span>{% endfor %}</dd>
   <dt class="col-4 col-md-2">Sex</dt><dd class="col-8 col-md-10">{{ patient.get_sex_display }}</dd>
-  <dt class="col-4 col-md-2">Birth date</dt><dd class="col-8 col-md-10">{{ patient.birth_date|date:"F j, Y" }}</dd>
+  <dt class="col-4 col-md-2">Birth Date</dt><dd class="col-8 col-md-10">{{ patient.birth_date|date:"F j, Y" }}</dd>
   <dt class="col-4 col-md-2">Address</dt><dd class="col-8 col-md-10 mb-0">{{ patient.address }}</dd></dl></div>
 {% if user.is_front_desk %}
-{% if duplicates %}<div class="panel mb-3 border-warning"><h2 class="panel-title">Possible duplicate records</h2>
+{% if duplicates %}<div class="panel mb-3 border-warning"><h2 class="panel-title">Possible Duplicate Records</h2>
   <p class="small text-muted">Same name and birth date, different contact number. If it is the same person, combine the records so all appointments and numbers are in one place.</p>
   {% for d in duplicates %}<div class="row-card px-0"><span>{{ d.full_name }} &middot; {{ d.contact_number }}{% for c in d.extra_contacts.all %}, {{ c.number }}{% endfor %} &middot; {{ d.appointments.count }} appointment{{ d.appointments.count|pluralize }}</span>
     <span class="d-flex gap-2"><a class="btn btn-sm btn-outline-secondary" href="{% url 'staff_patient_detail' d.pk %}">View</a>
-    <form method="post" action="{% url 'staff_patient_merge' patient.pk d.pk %}" onsubmit="return confirm('Combine this record into {{ patient.full_name|escapejs }}? This cannot be undone.')">{% csrf_token %}<button class="btn btn-sm btn-primary">Combine into this record</button></form></span></div>{% endfor %}</div>{% endif %}
-<div class="panel mb-3"><h2 class="panel-title">Other contact numbers</h2>
+    <form method="post" action="{% url 'staff_patient_merge' patient.pk d.pk %}" onsubmit="return confirm('Combine this record into {{ patient.full_name|escapejs }}? This cannot be undone.')">{% csrf_token %}<button class="btn btn-sm btn-primary">Combine Into This Record</button></form></span></div>{% endfor %}</div>{% endif %}
+<div class="panel mb-3"><h2 class="panel-title">Other Contact Numbers</h2>
   {% for c in extra_contacts %}<div class="row-card px-0 py-2"><span>{{ c.number }}</span><form method="post" action="{% url 'staff_patient_contact_remove' c.pk %}">{% csrf_token %}<button class="btn btn-sm btn-outline-danger">Remove</button></form></div>{% empty %}<p class="text-muted small">None. Add another number if this patient uses more than one.</p>{% endfor %}
   <form method="post" action="{% url 'staff_patient_contact_add' patient.pk %}" class="mt-2 d-flex gap-2">{% csrf_token %}{{ contact_form.number }}<button class="btn btn-outline-primary">Add</button></form></div>
 {% endif %}
-<div class="panel p-0"><h2 class="panel-title px-3 pt-3 mb-0">Appointment history</h2>
+<div class="panel p-0"><h2 class="panel-title px-3 pt-3 mb-0">Appointment History</h2>
   {% for a in history %}<div class="row-card"><span><span class="code">{{ a.reference }}</span> &middot; {{ a.service.name }} &middot; {{ a.start|date:"M j, Y g:i A" }}</span>
     <span class="d-flex align-items-center gap-2"><span class="badge bg-{{ a.status|badge }}">{{ a.get_status_display }}</span>{% url 'staff_appointment_detail' a.pk as u %}{% include "partials/view_btn.html" with url=u %}</span></div>
   {% empty %}<p class="text-muted px-3 py-3 mb-0">No appointments.</p>{% endfor %}</div>

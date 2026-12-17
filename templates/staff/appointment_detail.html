@@ -16,9 +16,9 @@
       <dt class="col-4">Purpose</dt><dd class="col-8">{{ appt.purpose }}</dd>
       <dt class="col-4">Notes</dt><dd class="col-8">{{ appt.notes|default:"-" }}</dd>
       <dt class="col-4">Source</dt><dd class="col-8 {% if not appt.cancel_reason %}mb-0{% endif %}">{{ appt.get_source_display }}</dd>
-      {% if appt.cancel_reason %}<dt class="col-4">Cancel reason</dt><dd class="col-8 mb-0">{{ appt.cancel_reason }}</dd>{% endif %}
+      {% if appt.cancel_reason %}<dt class="col-4">Cancel Reason</dt><dd class="col-8 mb-0">{{ appt.cancel_reason }}</dd>{% endif %}
     </dl></div>
-    <div class="panel"><h2 class="panel-title">Status history</h2>
+    <div class="panel"><h2 class="panel-title">Status History</h2>
       {% for l in log %}<div class="small py-1">{{ l.created_at|date:"M j, Y g:i A" }} &middot; <strong>{{ l.to_status }}</strong> &middot; {% if l.by %}{{ l.by.display_name }}{% else %}{{ l.by_label|default:"system" }}{% endif %}{% if l.note %} &middot; {{ l.note }}{% endif %}</div>{% endfor %}</div>
   </div>
   <div class="col-lg-5">
@@ -27,12 +27,12 @@
       <div class="d-grid gap-2">
         {% if 'approved' in actions %}<form method="post" action="{% url 'staff_appointment_action' appt.pk %}">{% csrf_token %}<input type="hidden" name="to" value="approved"><button class="btn btn-primary w-100">Approve</button></form>{% endif %}
         {% if 'rescheduled' in actions %}<a class="btn btn-outline-primary" href="{% url 'staff_appointment_reschedule' appt.pk %}">Reschedule</a>{% endif %}
-        {% if 'completed' in actions %}<form method="post" action="{% url 'staff_appointment_action' appt.pk %}">{% csrf_token %}<input type="hidden" name="to" value="completed"><button class="btn btn-secondary w-100">Mark completed</button></form>{% endif %}
-        {% if 'no_show' in actions %}<form method="post" action="{% url 'staff_appointment_action' appt.pk %}">{% csrf_token %}<input type="hidden" name="to" value="no_show"><button class="btn btn-dark w-100">Mark no-show</button></form>{% endif %}
+        {% if 'completed' in actions %}<form method="post" action="{% url 'staff_appointment_action' appt.pk %}">{% csrf_token %}<input type="hidden" name="to" value="completed"><button class="btn btn-secondary w-100">Mark Completed</button></form>{% endif %}
+        {% if 'no_show' in actions %}<form method="post" action="{% url 'staff_appointment_action' appt.pk %}">{% csrf_token %}<input type="hidden" name="to" value="no_show"><button class="btn btn-dark w-100">Mark No-Show</button></form>{% endif %}
         {% if 'cancelled' in actions %}<form method="post" action="{% url 'staff_appointment_action' appt.pk %}" class="border rounded-3 p-2">{% csrf_token %}<input type="hidden" name="to" value="cancelled">
-          <input class="form-control mb-2" name="reason" placeholder="Reason for cancelling (required)" required maxlength="300"><button class="btn btn-outline-danger w-100">Cancel appointment</button></form>{% endif %}
+          <input class="form-control mb-2" name="reason" placeholder="Reason for cancelling (required)" required maxlength="300"><button class="btn btn-outline-danger w-100">Cancel Appointment</button></form>{% endif %}
       </div></div>
-    {% if requests %}<div class="panel mb-3"><h2 class="panel-title">Requests {% if open_requests %}<span class="badge bg-warning text-dark ms-1">{{ open_requests }} open</span>{% endif %}</h2>
+    {% if requests %}<div class="panel mb-3"><h2 class="panel-title">Requests {% if open_requests %}<span class="badge bg-warning text-dark ms-1">{{ open_requests }} Open</span>{% endif %}</h2>
       {% for r in requests %}<div class="border rounded-3 p-2 mb-2 {% if r.is_open %}border-warning{% endif %}">
         <div class="d-flex justify-content-between align-items-start gap-2"><div><strong>{{ r.get_kind_display }}</strong> <span class="text-muted small">from {{ r.requester_label }} &middot; {{ r.created_at|date:"M j, g:i A" }}</span></div>
           <span class="badge {% if r.status == 'open' %}bg-warning text-dark{% elif r.status == 'approved' %}bg-success{% elif r.status == 'declined' %}bg-danger{% else %}bg-secondary{% endif %}">{{ r.get_status_display }}</span></div>
@@ -41,16 +41,16 @@
         {% if not r.is_open and r.handled_by %}<div class="small text-muted mt-1">{{ r.get_status_display }} by {{ r.handled_by.display_name }}{% if r.response %}: {{ r.response }}{% endif %}</div>{% endif %}
         {% if r.is_open and user.is_front_desk %}
         <div class="d-flex flex-wrap gap-2 mt-2">
-          {% if r.kind == 'cancel' or r.requested_start %}<form method="post" action="{% url 'staff_request_approve' r.pk %}">{% csrf_token %}<button class="btn btn-sm btn-primary">{% if r.kind == 'cancel' %}Approve and cancel{% else %}Approve new time{% endif %}</button></form>
-          {% else %}<a class="btn btn-sm btn-primary" href="{% url 'staff_appointment_reschedule' appt.pk %}">Choose a new time</a>{% endif %}
+          {% if r.kind == 'cancel' or r.requested_start %}<form method="post" action="{% url 'staff_request_approve' r.pk %}">{% csrf_token %}<button class="btn btn-sm btn-primary">{% if r.kind == 'cancel' %}Approve and Cancel{% else %}Approve New Time{% endif %}</button></form>
+          {% else %}<a class="btn btn-sm btn-primary" href="{% url 'staff_appointment_reschedule' appt.pk %}">Choose a New Time</a>{% endif %}
           <form method="post" action="{% url 'staff_request_decline' r.pk %}" class="d-flex gap-2 flex-grow-1">{% csrf_token %}<input class="form-control form-control-sm" style="min-height:2.1rem" name="response" placeholder="Reason for declining" required maxlength="300"><button class="btn btn-sm btn-outline-danger">Decline</button></form>
         </div>{% endif %}
       </div>{% endfor %}</div>{% endif %}
-    {% if user.is_provider_role and appt.is_active %}<div class="panel mb-3"><h2 class="panel-title">Ask the front desk</h2>
+    {% if user.is_provider_role and appt.is_active %}<div class="panel mb-3"><h2 class="panel-title">Ask the Front Desk</h2>
       <form method="post" action="{% url 'staff_request_create' appt.pk %}">{% csrf_token %}
         <select class="form-select mb-2" name="kind" required><option value="">What do you need?</option><option value="reschedule">Reschedule this appointment</option><option value="cancel">Cancel this appointment</option></select>
         <input class="form-control mb-2" name="reason" maxlength="300" placeholder="Reason (required)" required>
-        <button class="btn btn-outline-primary btn-sm">Send request</button></form>
+        <button class="btn btn-outline-primary btn-sm">Send Request</button></form>
       <p class="small text-muted mt-2 mb-0">You will get a notification when the front desk decides.</p></div>{% endif %}
     <div class="panel"><h2 class="panel-title">Messages</h2>
       <div class="thread mb-2">

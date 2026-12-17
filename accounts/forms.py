@@ -2,12 +2,15 @@ from django import forms
 from django.contrib.auth.forms import AuthenticationForm
 from django.contrib.auth.password_validation import validate_password
 
+from core.text import title_case
 from .models import User
 
 
 class BootstrapMixin:
     def _style(self):
         for f in self.fields.values():
+            if f.label:
+                f.label = title_case(f.label)
             w = f.widget
             extra = w.attrs.get("class", "")
             if isinstance(w, forms.CheckboxInput):

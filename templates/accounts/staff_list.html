@@ -1,6 +1,6 @@
 {% extends "base_staff.html" %}
 {% block content %}
-<div class="page-head"><div><h1 class="page-title">Staff accounts</h1></div><div class="actions"><a class="btn btn-primary" href="{% url 'accounts:staff_create' %}">Add staff</a></div></div>
+<div class="page-head"><div><h1 class="page-title">Staff Accounts</h1></div><div class="actions"><a class="btn btn-primary" href="{% url 'accounts:staff_create' %}">Add Staff</a></div></div>
 <div class="table-card"><div class="table-responsive"><table class="table align-middle">
   <thead><tr><th>Username</th><th>Name</th><th>Role</th><th>Active</th><th class="text-end">Edit</th></tr></thead>
   {% for s in staff %}<tr><td class="fw-medium">{{ s.username }}</td><td>{{ s.get_full_name }}</td><td>{{ s.get_role_display }}</td><td>{{ s.is_active|yesno:"Yes,No" }}</td>

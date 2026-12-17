@@ -1,22 +1,62 @@
 {% extends "base_staff.html" %}
 {% block content %}
-<div class="page-head"><div><h1 class="page-title">{% if user.is_provider_role %}Availability{% else %}Doctor availability{% endif %}</h1>
-  <div class="page-sub">Patients can only book inside these hours. Weekends are closed system-wide.</div></div>
-  {% if providers %}<div class="actions"><form method="get"><select class="form-select" name="provider" onchange="this.form.submit()">{% for p in providers %}<option value="{{ p.pk }}" {% if p.pk == provider.pk %}selected{% endif %}>{{ p.name }}</option>{% endfor %}</select></form></div>{% endif %}</div>
+<div class="page-head"><div><h1 class="page-title">{% if user.is_provider_role %}Availability{% else %}Doctor Availability{% endif %}</h1>
+  <div class="page-sub">{% if provider %}{{ provider.name }} &middot; {{ provider.schedule_summary|default:"No working hours yet" }}{% endif %}</div></div>
+  {% if providers %}<div class="actions"><form method="get"><input type="hidden" name="tab" value="{{ tab }}"><select class="form-select" name="provider" onchange="this.form.submit()" aria-label="Doctor">{% for p in providers %}<option value="{{ p.pk }}" {% if p.pk == provider.pk %}selected{% endif %}>{{ p.name }}</option>{% endfor %}</select></form></div>{% endif %}</div>
 {% if not provider %}<p class="text-muted">No providers available.</p>{% else %}
+<div class="tabs-lite">
+  <a href="?provider={{ provider.pk }}&tab=hours" class="{% if tab == 'hours' %}active{% endif %}">Working Hours</a>
+  <a href="?provider={{ provider.pk }}&tab=off" class="{% if tab == 'off' %}active{% endif %}">Time Off</a>
+</div>
+
+{% if tab == 'hours' %}
 <div class="row g-4">
-  <div class="col-lg-6"><div class="panel p-0"><h2 class="panel-title px-3 pt-3 mb-0">Weekly working hours</h2>
-    {% for h in hours %}<div class="row-card"><span>{{ h.get_weekday_display }} &middot; {{ h.start_time|time:"g:i A" }} - {{ h.end_time|time:"g:i A" }}</span>
+  <div class="col-lg-5"><div class="panel p-0"><h2 class="panel-title px-3 pt-3 mb-0">Current Schedule</h2>
+    {% for h in hours %}<div class="hours-row"><span><strong>{{ h.get_weekday_display }}</strong><span class="part-pill {{ h.part|slugify }}">{{ h.part }}</span><br><span class="text-muted small">{{ h.start_time|time:"g:i A" }} &ndash; {{ h.end_time|time:"g:i A" }}</span></span>
       <form method="post">{% csrf_token %}<input type="hidden" name="action" value="del_hours"><input type="hidden" name="id" value="{{ h.pk }}"><input type="hidden" name="provider" value="{{ provider.pk }}"><button class="btn btn-sm btn-outline-danger">Remove</button></form></div>
-    {% empty %}<p class="text-muted px-3 py-3 mb-0">No working hours yet. Patients cannot book until you add some.</p>{% endfor %}</div>
-    <form method="post" class="panel mt-3">{% csrf_token %}<h2 class="panel-title">Add working hours</h2><input type="hidden" name="action" value="add_hours"><input type="hidden" name="provider" value="{{ provider.pk }}">
-      {% include "partials/form.html" with form=hours_form %}<button class="btn btn-primary">Add hours</button></form></div>
-  <div class="col-lg-6"><div class="panel p-0"><h2 class="panel-title px-3 pt-3 mb-0">Time off</h2>
-    {% for t in time_off %}<div class="row-card"><span>{{ t.start_date|date:"M j, Y" }} - {{ t.end_date|date:"M j, Y" }} {% if t.reason %}<span class="text-muted">&middot; {{ t.reason }}</span>{% endif %}</span>
-      <form method="post">{% csrf_token %}<input type="hidden" name="action" value="del_off"><input type="hidden" name="id" value="{{ t.pk }}"><input type="hidden" name="provider" value="{{ provider.pk }}"><button class="btn btn-sm btn-outline-danger">Remove</button></form></div>
-    {% empty %}<p class="text-muted px-3 py-3 mb-0">No time off scheduled.</p>{% endfor %}</div>
-    <form method="post" class="panel mt-3">{% csrf_token %}<h2 class="panel-title">Add time off</h2><input type="hidden" name="action" value="add_off"><input type="hidden" name="provider" value="{{ provider.pk }}">
-      {% include "partials/form.html" with form=off_form %}<button class="btn btn-primary">Add time off</button>
-      <p class="small text-muted mt-3 mb-0">Time off does not cancel existing appointments. Reschedule them from the Appointments page.</p></form></div>
-</div>{% endif %}
+    {% empty %}<p class="text-muted px-3 py-3 mb-0">No working hours yet. Patients cannot book until you add some.</p>{% endfor %}</div></div>
+  <div class="col-lg-7"><form method="post" class="panel">{% csrf_token %}
+    <h2 class="panel-title">Add Working Hours</h2>
+    <input type="hidden" name="action" value="add_hours"><input type="hidden" name="provider" value="{{ provider.pk }}">
+    {% if hours_form.non_field_errors %}<div class="alert alert-danger py-2">{{ hours_form.non_field_errors }}</div>{% endif %}
+    <div class="field-block"><label class="form-label fw-medium">Days<span class="req">*</span></label>
+      <div class="day-picker">{% for w in hours_form.days %}<label class="day-chip">{{ w.tag }}<span>{{ w.choice_label|slice:":3" }}</span></label>{% endfor %}</div>
+      {% for e in hours_form.days.errors %}<div class="text-danger small mt-1">{{ e }}</div>{% endfor %}</div>
+    <div class="part-card"><div class="form-check form-switch mb-0"><input class="form-check-input" type="checkbox" role="switch" name="morning" id="id_morning" data-part="morning" {% if hours_form.morning.value %}checked{% endif %}>
+      <label class="form-check-label fw-semibold" for="id_morning">Morning</label> <span class="small text-muted">(8:00 AM &ndash; 12:00 PM)</span></div>
+      <div class="part-times" id="times_morning" hidden><div class="row g-2"><div class="col-6"><label class="form-label small mb-1">Starting Time</label>{{ hours_form.morning_start }}</div><div class="col-6"><label class="form-label small mb-1">End Time</label>{{ hours_form.morning_end }}</div></div>
+        {% for e in hours_form.morning_start.errors %}<div class="text-danger small mt-1">{{ e }}</div>{% endfor %}{% for e in hours_form.morning_end.errors %}<div class="text-danger small mt-1">{{ e }}</div>{% endfor %}</div></div>
+    <div class="part-card"><div class="form-check form-switch mb-0"><input class="form-check-input" type="checkbox" role="switch" name="afternoon" id="id_afternoon" data-part="afternoon" {% if hours_form.afternoon.value %}checked{% endif %}>
+      <label class="form-check-label fw-semibold" for="id_afternoon">Afternoon</label> <span class="small text-muted">(1:00 PM &ndash; 4:00 PM)</span></div>
+      <div class="part-times" id="times_afternoon" hidden><div class="row g-2"><div class="col-6"><label class="form-label small mb-1">Starting Time</label>{{ hours_form.afternoon_start }}</div><div class="col-6"><label class="form-label small mb-1">End Time</label>{{ hours_form.afternoon_end }}</div></div>
+        {% for e in hours_form.afternoon_start.errors %}<div class="text-danger small mt-1">{{ e }}</div>{% endfor %}{% for e in hours_form.afternoon_end.errors %}<div class="text-danger small mt-1">{{ e }}</div>{% endfor %}</div></div>
+    <p class="small text-muted">Choose the days, then switch on the part of the day the doctor is available. Weekends are closed, and 12:00 to 1:00 PM is the lunch break.</p>
+    <button class="btn btn-primary">Add Hours</button></form></div>
+</div>
+{% else %}
+<div class="row g-4">
+  <div class="col-lg-5"><div class="panel p-0"><h2 class="panel-title px-3 pt-3 mb-0">Scheduled Time Off</h2>
+    {% for t in time_off %}<div class="hours-row"><span><strong>{{ t.start_date|date:"M j, Y" }} &ndash; {{ t.end_date|date:"M j, Y" }}</strong>{% if t.reason %}<br><span class="text-muted small">{{ t.reason }}</span>{% endif %}</span>
+      <form method="post">{% csrf_token %}<input type="hidden" name="action" value="del_off"><input type="hidden" name="tab" value="off"><input type="hidden" name="id" value="{{ t.pk }}"><input type="hidden" name="provider" value="{{ provider.pk }}"><button class="btn btn-sm btn-outline-danger">Remove</button></form></div>
+    {% empty %}<p class="text-muted px-3 py-3 mb-0">No time off scheduled.</p>{% endfor %}</div></div>
+  <div class="col-lg-7"><form method="post" class="panel">{% csrf_token %}<h2 class="panel-title">Add Time Off</h2>
+    <input type="hidden" name="action" value="add_off"><input type="hidden" name="tab" value="off"><input type="hidden" name="provider" value="{{ provider.pk }}">
+    {% include "partials/form.html" with form=off_form %}<button class="btn btn-primary">Add Time Off</button>
+    <p class="small text-muted mt-3 mb-0">Time off does not cancel existing appointments. Reschedule them from the Appointments page.</p></form></div>
+</div>
+{% endif %}
+{% endif %}
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  function sync(box) {
+    var part = box.dataset.part, wrap = document.getElementById("times_" + part);
+    if (!wrap) return;
+    wrap.hidden = !box.checked;
+    wrap.querySelectorAll("select").forEach(function (s) { s.required = box.checked; });
+  }
+  document.querySelectorAll("input[data-part]").forEach(function (b) { sync(b); b.addEventListener("change", function () { sync(b); }); });
+})();
+</script>
 {% endblock %}

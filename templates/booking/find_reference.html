@@ -4,18 +4,18 @@
 {% url 'status_check' as back_url %}{% include "partials/head.html" with title="Find my reference code" subtitle="Enter the details you used when booking." back=back_url %}
 <form method="post" class="panel mb-3">{% csrf_token %}
   {% include "partials/form.html" %}
-  <button class="btn btn-primary w-100 mt-1">Find my appointments</button>
+  <button class="btn btn-primary w-100 mt-1">Find My Appointments</button>
 </form>
 {% if results is not None %}
   {% if results %}
   <div class="panel">
-    <h2 class="panel-title">Your appointments</h2>
+    <h2 class="panel-title">Your Appointments</h2>
     {% for a in results %}
     <div class="row-card px-0">
       <div><div class="code">{{ a.reference }}</div><div class="small text-muted">{{ a.service.name }} &middot; {{ a.start|date:"M j, Y g:i A" }}</div></div>
       <div class="d-flex align-items-center gap-2"><span class="badge bg-{{ a.status|badge }}">{{ a.get_status_display }}</span>
         <button type="button" class="btn btn-outline-primary btn-sm" data-copy="{{ a.reference }}">Copy</button>
-        <a class="btn btn-primary btn-sm" href="{% url 'status_view' a.reference %}">View details</a></div>
+        <a class="btn btn-primary btn-sm" href="{% url 'status_view' a.reference %}">View Details</a></div>
     </div>
     {% endfor %}
   </div>

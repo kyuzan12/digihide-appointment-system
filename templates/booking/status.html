@@ -5,7 +5,7 @@
 {% if not appt or not request.session.status_verified %}
 <form method="post" action="{% url 'status_check' %}" class="panel mb-3">{% csrf_token %}
   {% include "partials/form.html" %}
-  <button class="btn btn-primary w-100">Check status</button>
+  <button class="btn btn-primary w-100">Check Status</button>
   <div class="text-center mt-3"><a href="{% url 'find_reference' %}">Forgot your reference code?</a></div>
 </form>
 {% endif %}
@@ -27,7 +27,7 @@
   {% if not verified and appt.is_active %}
   <div class="divider"></div>
   <form method="post" action="{% url 'status_verify' %}">{% csrf_token %}
-    <h2 class="panel-title">Need to change or cancel?</h2>
+    <h2 class="panel-title">Need to Change or Cancel?</h2>
     <p class="small text-muted">Confirm the contact number you used when booking.</p>
     <div class="input-group">{{ verify_form.contact_number }}<button class="btn btn-outline-primary">Confirm</button></div>
   </form>
@@ -35,7 +35,7 @@
 
   {% if verified and my_requests %}
   <div class="divider"></div>
-  <h2 class="panel-title">Your requests</h2>
+  <h2 class="panel-title">Your Requests</h2>
   {% for r in my_requests %}{% if not r.requested_by %}
   <div class="row-card px-0">
     <div><strong>{{ r.get_kind_display }} request</strong>{% if r.requested_start %} &middot; {{ r.requested_start|date:"M j, Y" }} {{ r.requested_start|time:"g:i A" }}{% endif %}
@@ -50,19 +50,20 @@
     <p class="mb-3 text-muted">You asked for a new schedule. Our staff will approve or decline it. Check this page again later.</p>
   {% else %}
   <form method="post" action="{% url 'status_request_change' %}" class="mb-3">{% csrf_token %}
-    <h2 class="panel-title">Request a different schedule</h2>
+    <h2 class="panel-title">Request a Different Schedule</h2>
     <div class="mb-3">{% include "booking/_date_picker.html" with slots_target="#req-slots" %}</div>
     <div id="req-slots" class="mb-3"><p class="text-muted mb-0">Choose a date to see available times.</p></div>
     <div class="mb-3"><label class="form-label fw-medium">Reason<span class="opt">(Optional)</span></label><input class="form-control" name="reason" maxlength="300"></div>
-    <button class="btn btn-outline-primary">Send request</button>
+    <button class="btn btn-outline-primary">Send Request</button>
   </form>
   {% endif %}
   <form method="post" action="{% url 'status_cancel' %}" onsubmit="return confirm('Cancel this appointment?')">{% csrf_token %}
-    <h2 class="panel-title">Cancel this appointment</h2>
-    <div class="input-group"><input class="form-control" name="reason" required maxlength="300" placeholder="Reason for cancelling"><button class="btn btn-outline-danger">Cancel appointment</button></div>
+    <h2 class="panel-title">Cancel This Appointment</h2>
+    <div class="input-group"><input class="form-control" name="reason" required maxlength="300" placeholder="Reason for cancelling"><button class="btn btn-outline-danger">Cancel Appointment</button></div>
   </form>
   {% endif %}
-  <div class="text-center mt-3 no-print"><button class="btn btn-outline-secondary btn-sm" onclick="window.print()">Print</button></div>
+  <div class="text-center mt-3 no-print"><button class="btn btn-outline-secondary btn-sm" onclick="window.print()">Print Slip</button></div>
 </div>
+{% if verified %}{% include "booking/_slip.html" with patient_name=appt.patient.full_name %}{% else %}{% include "booking/_slip.html" with patient_name=appt.patient.masked_name %}{% endif %}
 {% endif %}
 {% endblock %}

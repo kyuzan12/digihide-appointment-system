@@ -1,0 +1,20 @@
+{% extends "base_staff.html" %}
+{% block content %}
+<div class="page-head"><div><h1 class="page-title">Services &Amp; Doctors</h1>
+  <div class="page-sub">See which services need a doctor and which doctor offers each service. Use the edit links to change anything.</div></div></div>
+<div class="panel p-0 mb-4"><h2 class="panel-title px-3 pt-3 mb-0">Services</h2>
+  <div class="table-responsive"><table class="table matrix align-middle mb-0">
+    <thead><tr><th>Category</th><th>Service</th><th>Needs Doctor</th><th>Doctors Who Offer It</th><th>Daily Limit</th><th class="text-end">Edit</th></tr></thead>
+    {% for s, docs in services %}<tr><td class="text-muted small">{{ s.category.name }}</td><td class="fw-medium">{{ s.name }}</td>
+      <td>{% if s.requires_doctor %}<span class="badge bg-success">Yes</span>{% else %}<span class="badge bg-secondary">No</span>{% endif %}</td>
+      <td>{% if not s.requires_doctor %}<span class="text-muted small">Not needed</span>{% elif docs %}<div class="chip-list">{% for d in docs %}<span>{{ d.name }}</span>{% endfor %}</div>{% else %}<span class="text-danger small">No doctor assigned yet</span>{% endif %}</td>
+      <td>{{ s.daily_limit|default:"None" }}</td><td class="text-end"><a class="btn btn-sm btn-outline-primary" href="{% url 'services_edit' s.pk %}">Edit</a></td></tr>{% endfor %}
+  </table></div></div>
+<div class="panel p-0"><h2 class="panel-title px-3 pt-3 mb-0">Doctors</h2>
+  <div class="table-responsive"><table class="table matrix align-middle mb-0">
+    <thead><tr><th>Doctor</th><th>Schedule</th><th>Services Offered</th><th class="text-end">Edit</th></tr></thead>
+    {% for d in doctors %}<tr><td class="fw-medium">{{ d.name }}</td><td class="small">{{ d.schedule_summary|default:"No schedule yet" }}</td>
+      <td><div class="chip-list">{% for s in d.services.all %}<span>{{ s.name }}</span>{% empty %}<span class="text-danger border-0 bg-transparent">None</span>{% endfor %}</div></td>
+      <td class="text-end"><a class="btn btn-sm btn-outline-primary" href="{% url 'providers_edit' d.pk %}">Edit</a></td></tr>{% endfor %}
+  </table></div></div>
+{% endblock %}

@@ -204,3 +204,73 @@ textarea.form-control { min-height: 0; }
 .bell-menu .notif-item { color: #0f172a; }
 .bell-list { max-height: 380px; overflow-y: auto; }
 .staff-topbar .bell-btn { border-color: rgba(255,255,255,.4); }
+
+
+/* ---------- round 5 ---------- */
+.form-select { padding-right: 2.5rem; background-position: right .85rem center; }
+.page-head .actions .form-select { min-width: 290px; }
+.staff-topbar { display: flex; align-items: center; gap: .75rem; padding: .6rem 2rem; background: #fff; border-bottom: 1px solid var(--bs-border-color); position: sticky; top: 0; z-index: 20; min-height: 3.5rem; }
+.staff-topbar .topbar-brand { color: #fff; font-weight: 600; }
+.staff-topbar .bell-btn { border: 1px solid #cbd5e1; background: #fff; color: #0f172a; }
+.staff-topbar .bell-btn:hover, .staff-topbar .bell-btn.show { background: #f0fdfa; border-color: #0f766e; color: #0f766e; }
+@media (max-width: 991.98px) {
+  .staff-topbar { background: #115e59; padding: .6rem 1rem; border-bottom: 0; }
+  .staff-topbar .bell-btn { border-color: rgba(255,255,255,.4); background: rgba(255,255,255,.1); color: #fff; }
+}
+.date-field { position: relative; flex: 1 1 auto; min-width: 0; }
+.date-field .form-control { padding-right: 2.75rem; cursor: pointer; }
+.date-field .date-icon { position: absolute; right: .9rem; top: 50%; transform: translateY(-50%); color: #64748b; pointer-events: none; }
+.input-group > .date-field .form-control { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.form-center { max-width: 680px; margin: 0 auto; }
+.form-center .page-head { margin-bottom: 1.25rem; }
+
+/* modal forms scroll when they are taller than the screen */
+.modal-dialog-scrollable .modal-content > form { display: flex; flex-direction: column; min-height: 0; max-height: 100%; overflow: hidden; }
+.modal-dialog-scrollable .modal-content > form .modal-body { overflow-y: auto; }
+
+/* tabs, day chips, part cards (working hours) */
+.tabs-lite { display: flex; gap: .25rem; border-bottom: 1px solid var(--bs-border-color); margin-bottom: 1.25rem; }
+.tabs-lite a { padding: .6rem 1.1rem; text-decoration: none; color: #64748b; font-weight: 500; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.tabs-lite a:hover { color: #0f766e; } .tabs-lite a.active { color: #0f766e; border-bottom-color: #0f766e; font-weight: 600; }
+.day-picker { display: flex; flex-wrap: wrap; gap: .5rem; }
+.day-chip { position: relative; cursor: pointer; margin: 0; }
+.day-chip input { position: absolute; opacity: 0; pointer-events: none; }
+.day-chip span { display: inline-block; min-width: 3.4rem; text-align: center; padding: .45rem .9rem; border: 1px solid #cbd5e1; border-radius: 999px; background: #fff; font-weight: 500; transition: .15s; }
+.day-chip input:checked + span { background: #0f766e; border-color: #0f766e; color: #fff; }
+.day-chip input:focus-visible + span { box-shadow: 0 0 0 .2rem var(--dh-primary-ring); }
+.part-card { border: 1px solid var(--bs-border-color); border-radius: .85rem; padding: .85rem 1rem; margin-bottom: .75rem; background: #fff; }
+.part-card .part-times { margin-top: .75rem; }
+.hours-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .75rem 1rem; border-bottom: 1px solid #f1f5f9; }
+.hours-row:last-child { border-bottom: 0; }
+.part-pill { display: inline-block; font-size: .72rem; font-weight: 600; padding: .1rem .5rem; border-radius: 999px; background: #f0fdfa; color: #0f766e; margin-left: .35rem; }
+.part-pill.afternoon { background: #fef3c7; color: #92400e; } .part-pill.whole-day { background: #e2e8f0; color: #334155; }
+.matrix td, .matrix th { vertical-align: top; }
+.chip-list { display: flex; flex-wrap: wrap; gap: .3rem; }
+.chip-list span { font-size: .78rem; padding: .1rem .55rem; border-radius: 999px; background: #f0fdfa; color: #115e59; border: 1px solid #ccfbf1; }
+
+/* printable appointment slip: the same on every page, and it is the only thing that prints */
+.print-slip { display: none; }
+@media print {
+  * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+  @page { margin: 14mm; }
+  body { background: #fff !important; }
+  .public-bar, .no-print { display: none !important; }
+  .page-narrow:has(> .print-slip) > :not(.print-slip) { display: none !important; }
+  .print-slip { display: block; max-width: 560px; margin: 0 auto; border: 2px solid #0f766e; border-radius: 14px; padding: 22px 26px; color: #0f172a; font-family: Inter, system-ui, sans-serif; }
+  .slip-head { text-align: center; border-bottom: 1px solid #cbd5e1; padding-bottom: 12px; margin-bottom: 14px; }
+  .slip-org { font-size: 10px; letter-spacing: .14em; text-transform: uppercase; color: #64748b; }
+  .slip-title { font-size: 17px; font-weight: 700; color: #115e59; margin-top: 2px; }
+  .slip-sub { font-size: 12px; color: #475569; margin-top: 2px; }
+  .slip-ref { text-align: center; margin: 14px 0; padding: 12px; background: #f0fdfa; border: 1px dashed #5eead4; border-radius: 10px; }
+  .slip-ref-label { font-size: 10px; letter-spacing: .12em; text-transform: uppercase; color: #64748b; }
+  .slip-ref-code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 26px; font-weight: 700; letter-spacing: .05em; }
+  .slip-status { display: inline-block; margin-top: 6px; padding: 2px 12px; border-radius: 999px; font-size: 12px; font-weight: 700; background: #e2e8f0; color: #0f172a; }
+  .slip-pending { background: #ffc107 !important; color: #3b2f00 !important; } .slip-approved { background: #198754 !important; color: #fff !important; }
+  .slip-rescheduled { background: #0d6efd !important; color: #fff !important; } .slip-cancelled { background: #dc3545 !important; color: #fff !important; }
+  .slip-completed { background: #6c757d !important; color: #fff !important; } .slip-no_show { background: #212529 !important; color: #fff !important; }
+  .slip-table { width: 100%; border-collapse: collapse; margin-bottom: 12px; }
+  .slip-table th, .slip-table td { padding: 7px 4px; border-bottom: 1px solid #e2e8f0; font-size: 13px; text-align: left; vertical-align: top; }
+  .slip-table th { width: 32%; color: #475569; font-weight: 600; }
+  .slip-notes { font-size: 11.5px; color: #334155; padding-left: 18px; margin: 10px 0; }
+  .slip-foot { text-align: center; font-size: 10px; color: #94a3b8; border-top: 1px solid #e2e8f0; padding-top: 8px; margin-top: 10px; }
+}

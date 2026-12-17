@@ -1,5 +1,5 @@
 <form hx-post="{{ post_url }}" hx-target="#editModalBody">{% csrf_token %}
-  <div class="modal-header"><h2 class="modal-title h5">Edit service and doctor</h2><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+  <div class="modal-header"><h2 class="modal-title h5">Edit Service and Doctor</h2><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
   <div class="modal-body">
     {% if error %}<div class="alert alert-danger">{{ error }}</div>{% endif %}
     <div class="mb-3"><label class="form-label fw-medium">Service<span class="req">*</span></label>
@@ -10,5 +10,5 @@
       <div id="provider-wrap">{% include "booking/_provider_select.html" with current=current|stringformat:"s" %}</div></div>
     <div class="form-text">If the new choice is not free at your current time, you will be asked to pick a new date and time.</div>
   </div>
-  <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button><button class="btn btn-primary">Save changes</button></div>
+  <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button><button class="btn btn-primary">Save Changes</button></div>
 </form>

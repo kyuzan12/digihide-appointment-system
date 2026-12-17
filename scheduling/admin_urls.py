@@ -18,5 +18,6 @@ urlpatterns = [
     path("faqs/", a.faq_l, name="faqs_list"),
     path("faqs/new/", a.faq_c, name="faqs_create"),
     path("faqs/<int:pk>/", a.faq_u, name="faqs_edit"),
+    path("overview/", a.overview, name="services_overview"),
     path("audit/", a.audit_trail, name="audit_trail"),
 ]

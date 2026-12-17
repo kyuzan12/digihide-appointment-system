@@ -70,6 +70,10 @@ class Provider(models.Model):
         return f"Dr. {self.user.get_full_name() or self.user.username}"
 
     @property
+    def service_names(self):
+        return ", ".join(self.services.values_list("name", flat=True))
+
+    @property
     def initials(self):
         parts = (self.user.get_full_name() or self.user.username).split()
         return (parts[0][0] + (parts[-1][0] if len(parts) > 1 else "")).upper()
@@ -106,6 +110,14 @@ class WorkingHours(models.Model):
     class Meta:
         ordering = ["weekday", "start_time"]
         verbose_name_plural = "working hours"
+
+    @property
+    def part(self):
+        if self.end_time <= time(12, 0):
+            return "Morning"
+        if self.start_time >= time(13, 0):
+            return "Afternoon"
+        return "Whole Day"
 
     def __str__(self):
         return f"{self.provider} {self.get_weekday_display()} {self.start_time:%H:%M}-{self.end_time:%H:%M}"
@@ -190,7 +202,7 @@ class Appointment(models.Model):
     CANCELLED, COMPLETED, NO_SHOW = "cancelled", "completed", "no_show"
     STATUS_CHOICES = [
         (PENDING, "Pending"), (APPROVED, "Approved"), (RESCHEDULED, "Rescheduled"),
-        (CANCELLED, "Cancelled"), (COMPLETED, "Completed"), (NO_SHOW, "No-show"),
+        (CANCELLED, "Cancelled"), (COMPLETED, "Completed"), (NO_SHOW, "No-Show"),
     ]
     ACTIVE_STATUSES = [PENDING, APPROVED, RESCHEDULED]   # these occupy a time slot
     SOURCE_CHOICES = [("online", "Online booking"), ("staff", "Booked by staff")]

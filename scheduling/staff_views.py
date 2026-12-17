@@ -1,6 +1,7 @@
 """Staff side: dashboard, appointments, calendar, availability, patient records."""
 import calendar as pycal
 import csv
+import json
 from collections import Counter
 from datetime import date, datetime, timedelta
 
@@ -219,8 +220,10 @@ def appointment_reschedule(request, pk):
         except (svc.NotAllowed, svc.SlotTaken) as e:
             messages.error(request, str(e))
     earliest, last_day = svc.bookable_window(staff=True)
+    enabled = svc.available_dates(appt.service, None, staff=True, exclude_appointment=appt)
     return render(request, "staff/reschedule.html", {"appt": appt, "providers": providers,
-                  "min_date": earliest.date().isoformat(), "max_date": last_day.isoformat()})
+                  "min_date": earliest.date().isoformat(), "max_date": last_day.isoformat(),
+                  "enabled_json": json.dumps(enabled), "no_dates": not enabled})
 
 
 @role_required(FRONT)
@@ -318,29 +321,41 @@ def availability(request):
             messages.info(request, "No providers yet. The System Admin must create provider profiles first.")
             return render(request, "staff/availability.html", {"provider": None})
     hours_form, off_form = WorkingHoursForm(), TimeOffForm()
+    tab = "off" if (request.GET.get("tab") or request.POST.get("tab")) == "off" else "hours"
+    back = lambda t: redirect(f"{request.path}?provider={provider.pk}&tab={t}")
     if request.method == "POST":
         action = request.POST.get("action")
         if action == "add_hours":
             hours_form = WorkingHoursForm(request.POST)
             if hours_form.is_valid():
-                WorkingHours.objects.create(provider=provider, **hours_form.cleaned_data)
+                added = skipped = 0
+                for day, start, end in hours_form.rows():
+                    clash = provider.hours.filter(weekday=day, start_time__lt=end, end_time__gt=start).exists()
+                    if clash:
+                        skipped += 1
+                    else:
+                        WorkingHours.objects.create(provider=provider, weekday=day, start_time=start, end_time=end)
+                        added += 1
                 log(request, "availability_added", provider.name)
-                return redirect(f"{request.path}?provider={provider.pk}")
+                messages.success(request, f"{added} working-hour entr{'y' if added == 1 else 'ies'} added.")
+                if skipped:
+                    messages.warning(request, f"{skipped} skipped because they overlap hours that already exist.")
+                return back("hours")
         elif action == "add_off":
-            off_form = TimeOffForm(request.POST)
+            tab, off_form = "off", TimeOffForm(request.POST)
             if off_form.is_valid():
                 TimeOff.objects.create(provider=provider, **off_form.cleaned_data)
                 log(request, "time_off_added", provider.name)
-                return redirect(f"{request.path}?provider={provider.pk}")
+                return back("off")
         elif action == "del_hours":
             WorkingHours.objects.filter(pk=request.POST.get("id"), provider=provider).delete()
             log(request, "availability_removed", provider.name)
-            return redirect(f"{request.path}?provider={provider.pk}")
+            return back("hours")
         elif action == "del_off":
             TimeOff.objects.filter(pk=request.POST.get("id"), provider=provider).delete()
-            return redirect(f"{request.path}?provider={provider.pk}")
+            return back("off")
     return render(request, "staff/availability.html", {
-        "provider": provider, "providers": providers, "hours": provider.hours.all(),
+        "provider": provider, "providers": providers, "hours": provider.hours.all(), "tab": tab,
         "time_off": provider.time_off.all(), "hours_form": hours_form, "off_form": off_form})
 
 

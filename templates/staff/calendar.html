@@ -9,9 +9,9 @@
       <a class="btn btn-sm {% if view == 'week' %}btn-primary{% else %}btn-outline-primary{% endif %}" href="?view=week&start={{ week_start }}&provider={{ prov }}">Week</a>
     </div>
     <div class="btn-group">
-      <a class="btn btn-sm btn-outline-secondary" href="?view={{ view }}&{{ nav.param }}={{ nav.prev }}&provider={{ prov }}" aria-label="Previous">&larr;</a>
+      <a class="btn btn-sm btn-outline-secondary" href="?view={{ view }}&{{ nav.param }}={{ nav.prev }}&provider={{ prov }}" aria-label="Previous">&Larr;</a>
       <a class="btn btn-sm btn-outline-secondary" href="?view={{ view }}&{{ nav.param }}={{ nav.today }}&provider={{ prov }}">Today</a>
-      <a class="btn btn-sm btn-outline-secondary" href="?view={{ view }}&{{ nav.param }}={{ nav.next }}&provider={{ prov }}" aria-label="Next">&rarr;</a>
+      <a class="btn btn-sm btn-outline-secondary" href="?view={{ view }}&{{ nav.param }}={{ nav.next }}&provider={{ prov }}" aria-label="Next">&Rarr;</a>
     </div>
   </div>
 </div>
@@ -30,7 +30,7 @@
       </a></td>{% endfor %}</tr>{% endfor %}</tbody>
 </table></div></div>
 <div class="offcanvas offcanvas-end" tabindex="-1" id="dayPanel" aria-labelledby="dayPanelTitle">
-  <div class="offcanvas-header"><h2 class="offcanvas-title h5" id="dayPanelTitle">Day schedule</h2><button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button></div>
+  <div class="offcanvas-header"><h2 class="offcanvas-title h5" id="dayPanelTitle">Day Schedule</h2><button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button></div>
   <div class="offcanvas-body" id="dayPanelBody"><p class="text-muted">Loading...</p></div>
 </div>
 {% endblock %}

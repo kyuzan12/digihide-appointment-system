@@ -1,8 +1,8 @@
 {% extends "base_staff.html" %}
 {% block content %}
-<div class="page-head"><div><h1 class="page-title">{% if user.is_provider_role %}Patients{% else %}Patient records{% endif %}</h1></div></div>
+<div class="page-head"><div><h1 class="page-title">{% if user.is_provider_role %}Patients{% else %}Patient Records{% endif %}</h1></div></div>
 <form class="filter-bar" method="get"><div class="input-group"><input class="form-control" name="q" value="{{ q }}" placeholder="Search name or contact number"><button class="btn btn-primary">Search</button></div></form>
-<div class="table-card"><div class="table-responsive"><table class="table align-middle"><thead><tr><th>Name</th><th>Contact</th><th>Sex</th><th>Birth date</th><th class="text-end">Details</th></tr></thead>
+<div class="table-card"><div class="table-responsive"><table class="table align-middle"><thead><tr><th>Name</th><th>Contact</th><th>Sex</th><th>Birth Date</th><th class="text-end">Details</th></tr></thead>
   {% for p in page %}<tr><td class="fw-medium">{{ p.full_name }}{% if p.duplicate_count %} <span class="badge badge-soft">Possible duplicate</span>{% endif %}</td><td>{{ p.contact_number }}</td><td>{{ p.get_sex_display }}</td><td>{{ p.birth_date|date:"M j, Y" }}</td><td class="text-end">{% url 'staff_patient_detail' p.pk as u %}{% include "partials/view_btn.html" with url=u %}</td></tr>
   {% empty %}<tr><td colspan="5" class="text-muted py-4 text-center">No patients found.</td></tr>{% endfor %}</table></div></div>
 <div class="mt-3">{% include "partials/pager.html" %}</div>

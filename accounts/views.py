@@ -72,7 +72,7 @@ def staff_create(request):
             messages.info(request, "Now create this provider's profile (specialty and services).")
             return redirect("providers_create")
         return redirect("accounts:staff_list")
-    return render(request, "accounts/staff_form.html", {"form": form, "title": "Add staff account"})
+    return render(request, "accounts/staff_form.html", {"form": form, "title": "Add Staff Account"})
 
 
 @role_required(User.ADMIN)

@@ -6,6 +6,8 @@ from django.shortcuts import get_object_or_404, redirect, render
 from accounts.decorators import role_required
 from accounts.models import User
 from audit.utils import client_ip, log
+from scheduling.notify import notify_front_desk
+from django.urls import reverse
 from core.ratelimit import too_many
 from .forms import ContactForm, ReplyForm
 from .models import FAQ, Inquiry, InquiryReply
@@ -18,6 +20,7 @@ def help_page(request):
             messages.error(request, "Too many messages. Please try again later.")
         elif form.is_valid():
             inq = form.save()
+            notify_front_desk(f"New helpline message from {inq.display_name}: {inq.message[:70]}", reverse("staff_helpline_detail", args=[inq.pk]))
             request.session["inquiry_code"] = inq.code       # lets this browser read the reply without an account
             return redirect("help_sent")
     return render(request, "inquiries/help.html", {"faqs": FAQ.objects.filter(is_active=True), "form": form})
@@ -39,6 +42,7 @@ def help_thread(request):
         form = ReplyForm(request.POST)
         if inq and form.is_valid() and not too_many("followup:" + ip, 20, 3600):
             InquiryReply.objects.create(inquiry=inq, text=form.cleaned_data["reply"].strip(), from_patient=True)
+            notify_front_desk(f"{inq.display_name} replied on the helpline: {form.cleaned_data['reply'].strip()[:70]}", reverse("staff_helpline_detail", args=[inq.pk]))
         return redirect("help_thread")
     if request.method == "POST" and request.POST.get("action") == "close":
         request.session.pop("inquiry_code", None)

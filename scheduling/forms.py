@@ -191,22 +191,59 @@ class ProviderForm(BootstrapMixin, forms.ModelForm):
         self.fields["user"].queryset = qs
 
 
-class WorkingHoursForm(BootstrapMixin, forms.ModelForm):
-    class Meta:
-        model = WorkingHours
-        fields = ["weekday", "start_time", "end_time"]
-        widgets = {"start_time": forms.TimeInput(attrs={"type": "time"}),
-                   "end_time": forms.TimeInput(attrs={"type": "time"})}
+def _time_choices(start_h, start_m, end_h, end_m):
+    out, cur = [], start_h * 60 + start_m
+    while cur <= end_h * 60 + end_m:
+        h, m = divmod(cur, 60)
+        out.append((f"{h:02d}:{m:02d}", f"{(h - 1) % 12 + 1}:{m:02d} {'AM' if h < 12 else 'PM'}"))
+        cur += 30
+    return out
+
+
+MORNING_TIMES = _time_choices(8, 0, 12, 0)       # 8:00 AM - 12:00 PM
+AFTERNOON_TIMES = _time_choices(13, 0, 16, 0)    # 1:00 PM - 4:00 PM
+
+
+class WorkingHoursForm(BootstrapMixin, forms.Form):
+    """Pick the days, then the morning and/or the afternoon. Only the chosen parts need times."""
+    days = forms.MultipleChoiceField(choices=[(i, n) for i, n in WorkingHours.WEEKDAYS[:5]], widget=forms.CheckboxSelectMultiple,
+                                     label="Days")
+    morning = forms.BooleanField(required=False, label="Morning")
+    morning_start = forms.ChoiceField(choices=MORNING_TIMES[:-1], required=False, label="Starting Time")
+    morning_end = forms.ChoiceField(choices=MORNING_TIMES[1:], required=False, label="End Time", initial="12:00")
+    afternoon = forms.BooleanField(required=False, label="Afternoon")
+    afternoon_start = forms.ChoiceField(choices=AFTERNOON_TIMES[:-1], required=False, label="Starting Time")
+    afternoon_end = forms.ChoiceField(choices=AFTERNOON_TIMES[1:], required=False, label="End Time", initial="16:00")
 
     def __init__(self, *a, **kw):
         super().__init__(*a, **kw)
         self._style()
+        self.fields["days"].widget.attrs["class"] = "form-check-input"
 
     def clean(self):
         d = super().clean()
-        if d.get("start_time") and d.get("end_time") and d["start_time"] >= d["end_time"]:
-            raise forms.ValidationError("End time must be after start time.")
+        if not d.get("morning") and not d.get("afternoon"):
+            raise forms.ValidationError("Choose Morning, Afternoon or both.")
+        for part in ("morning", "afternoon"):
+            if d.get(part):
+                s, e = d.get(f"{part}_start"), d.get(f"{part}_end")
+                if not s or not e:
+                    self.add_error(f"{part}_start", "Choose a starting time and an end time.")
+                elif s >= e:
+                    self.add_error(f"{part}_end", "End time must be after the starting time.")
         return d
+
+    def rows(self):
+        """(weekday, start, end) for every chosen day and part."""
+        from datetime import time as _t
+        t = lambda v: _t(int(v[:2]), int(v[3:]))
+        d = self.cleaned_data
+        out = []
+        for day in sorted(int(x) for x in d["days"]):
+            for part in ("morning", "afternoon"):
+                if d.get(part):
+                    out.append((day, t(d[f"{part}_start"]), t(d[f"{part}_end"])))
+        return out
 
 
 class TimeOffForm(BootstrapMixin, forms.ModelForm):

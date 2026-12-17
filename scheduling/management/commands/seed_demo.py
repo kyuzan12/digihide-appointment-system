@@ -14,18 +14,18 @@ DEMO_PASSWORD = "DemoPass123!"   # development only. Never use these accounts in
 # (category, [(service, serial no., description, needs a doctor, daily limit)])
 CATALOG = [
     ("Drug Screening", [
-        ("Drug Testing (DT)", "DT", "Screening for employment, school, or legal needs.", False, 20),
+        ("Drug Testing", "DT", "Screening for employment, school, or legal needs.", False, 20),
         ("Drug Dependency Examination (DDE)", "DDE", "Clinical assessment of substance dependency.", True, 20)]),
-    ("Drug Abuse Treatment And Rehabilitation", [
+    ("Drug Abuse Treatment and Rehabilitation", [
         ("Alcohol Brief Intervention (ABI)", "ABI", "Short, focused counseling on alcohol use.", False, 20),
         ("AfterCare Program (ACP)", "ACP", "Continuing support after completing treatment.", False, 20),
-        ("Out Patient Department (OPD) Program", "OPD", "Structured treatment while living at home.", False, 20),
+        ("Outpatient Department (OPD) Program", "OPD", "Structured treatment while living at home.", False, 20),
         ("Residential", "RES", "Live-in treatment and rehabilitation care.", False, 20)]),
     ("Medical Consultation (YAKAP)", [
         ("Mental Health", "MH", "Consultation for mental health concerns.", True, 2),
         ("Medical Detoxification", "MD", "Medically supervised withdrawal care.", True, 20),
         ("Consultation", "CON", "General medical consultation.", True, 20)]),
-    ("Telemedicine And Therapy", [
+    ("Telemedicine and Teletherapy", [
         ("Online Consultation", "OC", "Consult a provider remotely by video call.", True, 20),
         ("Online CBT", "CBT", "Cognitive behavioral therapy sessions online.", True, 20)]),
     ("Others", [
@@ -47,6 +47,9 @@ DOCTORS = [
 ]
 STAFF = [("admin1", "System", "Admin", User.ADMIN), ("frontdesk1", "Maria", "Santos", User.FRONT_DESK)]
 PURPOSES = ["Consultation", "Follow-up", "Counseling", "Other"]     # placeholders; the System Admin can edit them
+RENAMED = {"categories": {"Drug Abuse Treatment And Rehabilitation": "Drug Abuse Treatment and Rehabilitation",
+                          "Telemedicine And Therapy": "Telemedicine and Teletherapy"},
+           "services": {"Drug Testing (DT)": "Drug Testing", "Out Patient Department (OPD) Program": "Outpatient Department (OPD) Program"}}
 OLD_DEMO = {"categories": ["Consultation", "Counseling", "Rehabilitation"],
             "services": ["General Consultation", "Follow-up Consultation", "Individual Counseling", "Family Counseling",
                          "Rehabilitation Program Intake", "Aftercare Session"],
@@ -59,6 +62,10 @@ class Command(BaseCommand):
     def handle(self, *args, **opts):
         if not settings.DEBUG:
             raise CommandError("seed_demo only runs when DEBUG=True.")
+        for old, new in RENAMED["categories"].items():           # spellings now follow the center's own list
+            ServiceCategory.objects.filter(name=old).update(name=new)
+        for old, new in RENAMED["services"].items():
+            Service.objects.filter(name=old).update(name=new)
         services = {}
         for i, (cat, items) in enumerate(CATALOG):
             c, _ = ServiceCategory.objects.get_or_create(name=cat, defaults={"order": i})

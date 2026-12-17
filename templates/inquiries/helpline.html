@@ -22,7 +22,7 @@
   <div class="chat-pane {% if not selected %}d-none d-lg-flex{% endif %}">
     {% if selected %}
     <div class="chat-head">
-      <a class="d-lg-none btn btn-sm btn-outline-secondary" href="{% url 'staff_helpline' %}?show={{ show }}">&larr;</a>
+      <a class="d-lg-none btn btn-sm btn-outline-secondary" href="{% url 'staff_helpline' %}?show={{ show }}">&Larr;</a>
       <div class="avatar">{{ selected.initials }}</div>
       <div><div class="fw-semibold">{{ selected.display_name }}</div>
         <div class="small text-muted">{% if selected.is_anonymous %}Anonymous{% elif selected.contact %}{{ selected.contact }}{% else %}No contact details given{% endif %} &middot; <span class="code">{{ selected.code }}</span></div></div>
