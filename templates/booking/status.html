@@ -1,20 +1,31 @@
 {% extends "base.html" %}
 {% load ui %}
 {% block content %}
-{% include "partials/head.html" with title="Appointment status" back=back_url %}
-{% if not appt or not request.session.status_verified %}
+{% include "partials/head.html" with title="Appointment Status" back=back_url %}
+{% if not appt and not public_status %}
 <form method="post" action="{% url 'status_check' %}" class="panel mb-3">{% csrf_token %}
   {% include "partials/form.html" %}
   <button class="btn btn-primary w-100">Check Status</button>
-  <div class="text-center mt-3"><a href="{% url 'find_reference' %}">Forgot your reference code?</a></div>
+  <div class="text-center mt-3"><a href="{% url 'find_reference' %}">Find My Reference Code</a></div>
 </form>
+{% endif %}
+{% if public_status %}
+<section class="panel text-center">
+  <div class="small text-muted">Appointment Reference Code</div>
+  <div class="public-reference code mb-2">{{ public_status.reference }}</div>
+  <span class="badge bg-{{ public_status.status|badge }} fs-6">{{ public_status.label }}</span>
+  <div class="d-flex flex-wrap justify-content-center gap-2 mt-3">
+    <a class="btn btn-primary btn-sm" href="{% url 'find_reference' %}">View Appointment Details</a>
+    <a class="btn btn-outline-secondary btn-sm" href="{% url 'status_check' %}">Check Another Appointment</a>
+  </div>
+</section>
 {% endif %}
 {% if appt %}
 <div class="panel">
-  <div class="text-center border-bottom pb-3 mb-3"><div class="small text-uppercase text-muted">Appointment record</div><div class="h5 code mb-2">{{ appt.reference }}</div>
+  <div class="text-center border-bottom pb-3 mb-3"><div class="small text-uppercase text-muted">Appointment Reference Code</div><div class="public-reference code mb-2">{{ appt.reference }}</div>
     <span class="badge bg-{{ appt.status|badge }} fs-6">{{ appt.get_status_display }}</span></div>
   <dl class="row mb-0">
-    <dt class="col-4">Patient</dt><dd class="col-8">{% if verified %}{{ appt.patient.full_name }}{% else %}{{ appt.patient.masked_name }}{% endif %}</dd>
+    <dt class="col-4">Patient</dt><dd class="col-8">{{ appt.patient.full_name }}</dd>
     <dt class="col-4">Service</dt><dd class="col-8">{{ appt.service.name }}</dd>
     <dt class="col-4">Schedule</dt><dd class="col-8">{{ appt.start|date:"F j, Y" }} &middot; {{ appt.start|time:"g:i A" }}</dd>
     <dt class="col-4">Doctor</dt><dd class="col-8">{{ appt.doctor_label }}</dd>
@@ -24,32 +35,24 @@
   {% if appt.status == 'pending' %}<p class="mt-3 mb-0 text-muted">Waiting for staff approval.</p>{% endif %}
   {% if appt.status == 'rescheduled' %}<p class="mt-3 mb-0 text-primary">Your schedule was changed. Staff will confirm it.</p>{% endif %}
 
-  {% if not verified and appt.is_active %}
-  <div class="divider"></div>
-  <form method="post" action="{% url 'status_verify' %}">{% csrf_token %}
-    <h2 class="panel-title">Need to Change or Cancel?</h2>
-    <p class="small text-muted">Confirm the contact number you used when booking.</p>
-    <div class="input-group">{{ verify_form.contact_number }}<button class="btn btn-outline-primary">Confirm</button></div>
-  </form>
-  {% endif %}
-
-  {% if verified and my_requests %}
+  {% if my_requests %}
   <div class="divider"></div>
   <h2 class="panel-title">Your Requests</h2>
-  {% for r in my_requests %}{% if not r.requested_by %}
+  {% for r in my_requests %}
   <div class="row-card px-0">
-    <div><strong>{{ r.get_kind_display }} request</strong>{% if r.requested_start %} &middot; {{ r.requested_start|date:"M j, Y" }} {{ r.requested_start|time:"g:i A" }}{% endif %}
+    <div><strong>{{ r.get_kind_display }} Request</strong>{% if r.requested_start %} &middot; {{ r.requested_start|date:"M j, Y" }} {{ r.requested_start|time:"g:i A" }}{% endif %}
       {% if r.status == 'declined' and r.response %}<div class="small text-muted">Reason: {{ r.response }}</div>{% endif %}</div>
-    <span class="badge {% if r.status == 'open' %}bg-warning text-dark{% elif r.status == 'approved' %}bg-success{% elif r.status == 'declined' %}bg-danger{% else %}bg-secondary{% endif %}">{% if r.status == 'open' %}Waiting for staff{% else %}{{ r.get_status_display }}{% endif %}</span>
-  </div>{% endif %}{% endfor %}
+    <span class="badge {% if r.status == 'open' %}bg-warning text-dark{% elif r.status == 'approved' %}bg-success{% elif r.status == 'declined' %}bg-danger{% else %}bg-secondary{% endif %}">{% if r.status == 'open' %}Waiting for Staff{% else %}{{ r.get_status_display }}{% endif %}</span>
+  </div>{% endfor %}
   {% endif %}
 
-  {% if verified and appt.is_active %}
+  {% if appt.is_active %}
   <div class="divider"></div>
   {% if open_reschedule %}
     <p class="mb-3 text-muted">You asked for a new schedule. Our staff will approve or decline it. Check this page again later.</p>
   {% else %}
   <form method="post" action="{% url 'status_request_change' %}" class="mb-3">{% csrf_token %}
+    <input type="hidden" name="appointment" value="{{ appt.reference }}">
     <h2 class="panel-title">Request a Different Schedule</h2>
     <div class="mb-3">{% include "booking/_date_picker.html" with slots_target="#req-slots" %}</div>
     <div id="req-slots" class="mb-3"><p class="text-muted mb-0">Choose a date to see available times.</p></div>
@@ -58,12 +61,16 @@
   </form>
   {% endif %}
   <form method="post" action="{% url 'status_cancel' %}" onsubmit="return confirm('Cancel this appointment?')">{% csrf_token %}
+    <input type="hidden" name="appointment" value="{{ appt.reference }}">
     <h2 class="panel-title">Cancel This Appointment</h2>
     <div class="input-group"><input class="form-control" name="reason" required maxlength="300" placeholder="Reason for cancelling"><button class="btn btn-outline-danger">Cancel Appointment</button></div>
   </form>
   {% endif %}
-  <div class="text-center mt-3 no-print"><button class="btn btn-outline-secondary btn-sm" onclick="window.print()">Print Slip</button></div>
+  <div class="d-flex flex-wrap gap-2 justify-content-center mt-3 no-print">
+    <button type="button" class="btn btn-outline-secondary btn-sm" onclick="window.print()">Print Slip</button>
+    <a class="btn btn-outline-primary btn-sm" href="{% url 'status_check' %}">Check Another Appointment</a>
+  </div>
 </div>
-{% if verified %}{% include "booking/_slip.html" with patient_name=appt.patient.full_name %}{% else %}{% include "booking/_slip.html" with patient_name=appt.patient.masked_name %}{% endif %}
+{% include "booking/_slip.html" %}
 {% endif %}
 {% endblock %}

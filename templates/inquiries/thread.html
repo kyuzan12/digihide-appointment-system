@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block content %}
-{% url 'help' as back_url %}{% include "partials/head.html" with title="Your message" subtitle="Read our replies and write back." back=back_url %}
+{% url 'help' as back_url %}{% include "partials/head.html" with title="Your Message" subtitle="Read our replies and write back." back=back_url %}
 {% if not inq %}
 <form method="post" class="panel">{% csrf_token %}
   <label class="form-label fw-medium" for="code">Message Code<span class="req">*</span></label>

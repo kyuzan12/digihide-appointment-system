@@ -1,6 +1,5 @@
 from django.conf import settings
 from django.contrib import messages
-from django.contrib.auth.decorators import login_required
 from django.contrib.auth.views import LoginView, LogoutView, PasswordChangeView
 from django.core.cache import cache
 from django.shortcuts import get_object_or_404, redirect, render
@@ -16,7 +15,7 @@ class StaffLoginView(LoginView):
     """Login with a lock-out after repeated wrong passwords (per IP + username)."""
     template_name = "accounts/login.html"
     authentication_form = StaffLoginForm
-    redirect_authenticated_user = True
+    redirect_authenticated_user = False
 
     def _key(self):
         return f"login:{client_ip(self.request)}:{self.request.POST.get('username', '').lower()}"
@@ -38,7 +37,10 @@ class StaffLoginView(LoginView):
 
     def form_valid(self, form):
         cache.delete(self._key())
-        return super().form_valid(form)
+        response = super().form_valid(form)
+        self.request.session.cycle_key()
+        self.request.session.set_expiry(0)
+        return response
 
 
 class StaffLogoutView(LogoutView):

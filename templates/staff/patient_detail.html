@@ -20,7 +20,8 @@
   <form method="post" action="{% url 'staff_patient_contact_add' patient.pk %}" class="mt-2 d-flex gap-2">{% csrf_token %}{{ contact_form.number }}<button class="btn btn-outline-primary">Add</button></form></div>
 {% endif %}
 <div class="panel p-0"><h2 class="panel-title px-3 pt-3 mb-0">Appointment History</h2>
-  {% for a in history %}<div class="row-card"><span><span class="code">{{ a.reference }}</span> &middot; {{ a.service.name }} &middot; {{ a.start|date:"M j, Y g:i A" }}</span>
+  {% for a in history %}<div class="row-card"><span><span class="code">{{ a.reference }}</span> &middot; {{ a.service.name }} &middot; {{ a.get_patient_group_display }} &middot; {{ a.start|date:"M j, Y g:i A" }}</span>
     <span class="d-flex align-items-center gap-2"><span class="badge bg-{{ a.status|badge }}">{{ a.get_status_display }}</span>{% url 'staff_appointment_detail' a.pk as u %}{% include "partials/view_btn.html" with url=u %}</span></div>
   {% empty %}<p class="text-muted px-3 py-3 mb-0">No appointments.</p>{% endfor %}</div>
+<div class="mt-3">{% include "partials/pager.html" with page=history %}</div>
 {% endblock %}

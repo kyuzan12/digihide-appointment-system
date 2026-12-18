@@ -10,6 +10,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from . import notify
+from .holidays import is_philippine_holiday
 from .models import (Appointment, AppointmentNote, ChangeRequest, Patient, PatientContact, Provider, Service,
                      StatusLog, TimeOff, normalize_phone, patients_with_number)
 
@@ -43,9 +44,13 @@ def bookable_window(staff=False):
     return earliest, now.date() + timedelta(days=settings.BOOKING_MAX_DAYS_AHEAD)
 
 
+def _clinic_closed(day):
+    return day.weekday() in settings.BOOKING_CLOSED_WEEKDAYS or is_philippine_holiday(day)
+
+
 def _day_closed(day, staff):
     earliest, last_day = bookable_window(staff)
-    return day > last_day or day < earliest.date() or day.weekday() in settings.BOOKING_CLOSED_WEEKDAYS
+    return day > last_day or day < earliest.date() or _clinic_closed(day)
 
 
 def _in_session(cur, step, day, tz):
@@ -130,7 +135,7 @@ def available_dates(service, provider=None, staff=False, exclude_appointment=Non
     earliest, last_day = bookable_window(staff)
     first = earliest.date()
     days = [first + timedelta(days=i) for i in range((last_day - first).days + 1)]
-    days = [d for d in days if d.weekday() not in settings.BOOKING_CLOSED_WEEKDAYS]
+    days = [d for d in days if not _clinic_closed(d)]
     if not days:
         return []
     window = Appointment.objects.filter(status__in=Appointment.ACTIVE_STATUSES, start__date__gte=days[0], start__date__lte=days[-1]) \
@@ -225,10 +230,11 @@ def merge_patients(keep, dupe, user=None):
 
 # ---- booking ------------------------------------------------------------------------
 @transaction.atomic
-def book_appointment(*, service, provider, start, patient_data, purpose, notes="", user=None):
+def book_appointment(*, service, provider, start, patient_data, purpose, notes="", user=None, patient_group="", privacy_consent_at=None):
     """Create patient + appointment. For doctor services provider=None means 'Any available' (auto-assigned);
     services without a doctor ignore provider. Staff bookings start as Approved, online bookings as Pending."""
     staff = user is not None
+    start = timezone.localtime(start)
     if not service.requires_doctor:
         provider = None
     elif provider is None:
@@ -257,6 +263,7 @@ def book_appointment(*, service, provider, start, patient_data, purpose, notes="
                 appt = Appointment.objects.create(
                     reference=_new_reference(service), patient=patient, service=service, provider=provider,
                     start=start, purpose=purpose, notes=notes, status=status,
+                    patient_group=patient_group, privacy_consent_at=privacy_consent_at,
                     source="staff" if user else "online", created_by=user)
             break
         except IntegrityError:
@@ -265,8 +272,8 @@ def book_appointment(*, service, provider, start, patient_data, purpose, notes="
             # otherwise two bookings picked the same order number at once: try again with the next one
     else:
         raise SlotTaken("Please try again.")
-    log_status(appt, "", status, user=user, by_label="" if user else "Patient (online)",
-               note="Booked by staff" if user else "Submitted online")
+    log_status(appt, "", status, user=user, by_label="" if user else "Patient (Online)",
+               note="Booked by Staff" if user else "Submitted Online")
     when = timezone.localtime(start).strftime("%b %d, %I:%M %p").replace(" 0", " ")
     if user:
         notify.notify_provider(appt, f"New appointment {appt.reference} for {patient.full_name} on {when}", _url(appt), skip=user)
@@ -279,7 +286,7 @@ def book_appointment(*, service, provider, start, patient_data, purpose, notes="
 ALLOWED = {
     Appointment.PENDING: {Appointment.APPROVED, Appointment.RESCHEDULED, Appointment.CANCELLED},
     Appointment.APPROVED: {Appointment.RESCHEDULED, Appointment.CANCELLED, Appointment.COMPLETED, Appointment.NO_SHOW},
-    Appointment.RESCHEDULED: {Appointment.APPROVED, Appointment.CANCELLED},
+    Appointment.RESCHEDULED: {Appointment.APPROVED, Appointment.RESCHEDULED, Appointment.CANCELLED},
     Appointment.COMPLETED: set(), Appointment.CANCELLED: set(), Appointment.NO_SHOW: set(),
 }
 
@@ -299,7 +306,8 @@ def allowed_actions(user, appt):
 def _resolve_requests(appt, to_status, user):
     """Close open requests that the new status answers, and tell the person who asked."""
     for r in appt.requests.filter(status=ChangeRequest.OPEN):
-        if (to_status == Appointment.RESCHEDULED and r.kind == ChangeRequest.RESCHEDULE) or \
+        schedule_matches = r.kind == ChangeRequest.RESCHEDULE and r.requested_start in (None, appt.start)
+        if (to_status == Appointment.RESCHEDULED and schedule_matches) or \
                 (to_status == Appointment.CANCELLED and r.kind == ChangeRequest.CANCEL):
             new, text = ChangeRequest.APPROVED, f"Your request for {appt.reference} was approved."
         elif to_status in (Appointment.CANCELLED, Appointment.COMPLETED, Appointment.NO_SHOW):
@@ -325,6 +333,7 @@ def change_status(appt, to_status, user=None, note="", by_label="", new_start=No
     if to_status == Appointment.RESCHEDULED:
         if new_start is None:
             raise NotAllowed("Choose a new date and time.")
+        new_start = timezone.localtime(new_start)
         provider = new_provider or appt.provider
         if provider is None:
             Service.objects.select_for_update().get(pk=appt.service_id)
@@ -368,8 +377,10 @@ def add_note(appt, user, text):
     return note
 
 
+@transaction.atomic
 def create_request(appt, kind, reason="", user=None, requested_start=None):
     """Ask the Front Desk to reschedule or cancel. user=None means the patient asked."""
+    appt = Appointment.objects.select_for_update().get(pk=appt.pk)
     if not appt.is_active:
         raise NotAllowed("This appointment can no longer be changed.")
     if appt.requests.filter(status=ChangeRequest.OPEN, kind=kind, requested_by=user).exists():
@@ -384,9 +395,18 @@ def create_request(appt, kind, reason="", user=None, requested_start=None):
     return req
 
 
-def decline_request(req, user, response):
+def _lock_request(req):
+    # Status changes lock the appointment before writing its requests.
+    appt = Appointment.objects.select_for_update().get(pk=req.appointment_id)
+    req = appt.requests.select_for_update().get(pk=req.pk)
     if not req.is_open:
         raise NotAllowed("This request was already handled.")
+    return req
+
+
+@transaction.atomic
+def decline_request(req, user, response):
+    req = _lock_request(req)
     if not response.strip():
         raise NotAllowed("Please give a short reason so the requester knows why.")
     req.status, req.response, req.handled_by, req.handled_at = ChangeRequest.DECLINED, response.strip()[:300], user, timezone.now()
@@ -396,10 +416,10 @@ def decline_request(req, user, response):
     return req
 
 
+@transaction.atomic
 def approve_request(req, user):
     """One-click approval. A patient's chosen time becomes the new schedule (the patient already agreed to it)."""
-    if not req.is_open:
-        raise NotAllowed("This request was already handled.")
+    req = _lock_request(req)
     appt = req.appointment
     if req.kind == ChangeRequest.CANCEL:
         change_status(appt, Appointment.CANCELLED, user=user, note=req.reason or "Cancelled at request")

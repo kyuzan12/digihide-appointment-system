@@ -1,0 +1,14 @@
+{% with services=provider.services.all %}
+<ul class="provider-service-list mb-0">
+  {% for service in services|slice:":2" %}<li>{{ service.name }}</li>
+  {% empty %}<li class="text-muted">No services assigned</li>{% endfor %}
+</ul>
+{% if services|length > 2 %}
+<details class="provider-more">
+  <summary>More Services</summary>
+  <ul class="provider-service-list mb-0">
+    {% for service in services|slice:"2:" %}<li>{{ service.name }}</li>{% endfor %}
+  </ul>
+</details>
+{% endif %}
+{% endwith %}

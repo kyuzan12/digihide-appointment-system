@@ -1,0 +1,4 @@
+<ul class="provider-schedule list-unstyled mb-0">
+  {% for block in provider.schedule_blocks %}<li>{{ block }}</li>
+  {% empty %}<li class="text-muted">No Schedule</li>{% endfor %}
+</ul>

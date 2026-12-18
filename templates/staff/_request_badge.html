@@ -1,0 +1,1 @@
+<span class="badge {% if r.is_open %}request-status-open{% elif r.status == 'approved' %}bg-success{% elif r.status == 'declined' %}bg-danger{% else %}bg-secondary{% endif %}">{{ r.get_status_display }}</span>

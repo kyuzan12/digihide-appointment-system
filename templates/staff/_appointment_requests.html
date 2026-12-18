@@ -1,0 +1,49 @@
+{% if requests %}
+<section class="panel {% if urgent %}request-panel{% endif %}" aria-labelledby="{{ heading_id }}">
+  <div class="section-heading">
+    <h2 class="panel-title mb-0" id="{{ heading_id }}">{{ heading }}</h2>
+  </div>
+  <div class="request-stack">
+    {% for r in requests %}
+    <article class="request-card {% if r.needs_rescheduling %}request-card-priority{% endif %}" id="request-{{ r.pk }}">
+      <div class="section-heading">
+        <div>
+          <h3 class="h6 fw-semibold mb-1">{{ r.get_kind_display }} Request</h3>
+          <p class="small text-muted mb-0">{{ r.requester_label }} &middot; {{ r.created_at|date:"M j, Y g:i A" }}</p>
+        </div>
+        {% include "staff/_request_badge.html" %}
+      </div>
+      {% if r.requested_start %}
+        <p class="request-date"><span class="small fw-semibold">Requested Date and Time</span><br>{{ r.requested_start|date:"l, M j, Y" }} at {{ r.requested_start|time:"g:i A" }}</p>
+      {% endif %}
+      {% if r.reason %}<p class="small mb-0 text-wrap-anywhere">{{ r.reason }}</p>{% endif %}
+      {% if r.handled_by %}<p class="small text-muted mb-0">{{ r.get_status_display }} by {{ r.handled_by.display_name }}{% if r.response %} &middot; {{ r.response }}{% endif %}</p>{% endif %}
+      {% if r.is_open and user.is_front_desk %}
+      <div class="request-controls">
+        {% if r.kind == 'cancel' or r.requested_start %}
+        <form method="post" action="{% url 'staff_request_approve' r.pk %}">{% csrf_token %}
+          {% if r.kind == 'cancel' %}
+          <button class="btn btn-danger btn-sm">Approve and Cancel</button>
+          {% else %}
+          <button class="btn btn-success btn-sm">Approve New Time</button>
+          {% endif %}
+        </form>
+        {% endif %}
+        {% if r.kind == 'reschedule' and 'rescheduled' in actions %}
+        <a class="btn btn-outline-primary btn-schedule btn-sm" href="{% url 'staff_appointment_reschedule' appt.pk %}">Choose a New Time</a>
+        {% endif %}
+      </div>
+      <details class="request-decline-panel">
+        <summary>Decline Request</summary>
+        <form method="post" action="{% url 'staff_request_decline' r.pk %}" class="request-decline">{% csrf_token %}
+        <div><label class="form-label small mb-1" for="decline-{{ r.pk }}">Reason for Declining <span class="req">*</span></label>
+          <input class="form-control form-control-sm" id="decline-{{ r.pk }}" name="response" required maxlength="300"></div>
+        <button class="btn btn-danger btn-sm">Confirm Decline</button>
+        </form>
+      </details>
+      {% endif %}
+    </article>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}

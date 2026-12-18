@@ -1,5 +1,5 @@
 {% if no_doctor %}<input type="hidden" name="provider" value="none"><div class="form-text">No doctor is needed for this service.</div>
 {% else %}<select class="form-select" name="provider" required>
-  <option value="any" {% if current == 'any' %}selected{% endif %}>Any available doctor</option>
+  <option value="any" {% if current == 'any' %}selected{% endif %}>Any Available Doctor</option>
   {% for p in providers %}<option value="{{ p.pk }}" {% if current == p.pk|stringformat:"s" %}selected{% endif %}>{{ p.name }}</option>{% endfor %}
 </select>{% endif %}

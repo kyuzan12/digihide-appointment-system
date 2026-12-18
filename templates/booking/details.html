@@ -5,6 +5,7 @@
 <p class="page-sub mb-3"><span class="req">*</span> Required field</p>
 <form method="post" class="panel">{% csrf_token %}
   {% include "partials/form.html" %}
+  {% include "booking/_privacy_consent.html" %}
   <button class="btn btn-primary w-100 mt-2">Review Appointment</button>
 </form>
 {% endblock %}

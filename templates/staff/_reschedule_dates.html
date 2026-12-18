@@ -1,0 +1,9 @@
+{% url 'staff_reschedule_slots' appt.pk as slots_url %}
+<div class="mb-3">
+  {% if providers %}
+    {% include "booking/_date_picker.html" with include_input="#reschedule-provider" date_label="New Date" %}
+  {% else %}
+    {% include "booking/_date_picker.html" with date_label="New Date" %}
+  {% endif %}
+</div>
+<div id="slots" class="mb-3"><p class="text-muted mb-0">Choose a date to see available times.</p></div>

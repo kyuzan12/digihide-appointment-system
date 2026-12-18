@@ -1,0 +1,25 @@
+<section class="panel dashboard-requests p-0 {% if user.is_front_desk and requests %}request-panel{% endif %}">
+  <div class="section-heading dashboard-section-heading">
+    <div>
+      <h2 class="panel-title mb-1">{{ heading }}</h2>
+      {% if user.is_front_desk %}<p class="small text-muted mb-0">Open requests to reschedule or cancel an existing appointment.</p>{% endif %}
+    </div>
+    <a href="{% url 'staff_requests' %}" class="btn btn-sm btn-outline-secondary">All Requests</a>
+  </div>
+  {% for r in requests %}
+  <div class="row-card dashboard-row {% if r.needs_rescheduling %}dashboard-request-priority{% endif %}">
+    <div class="dashboard-row-main">
+      <strong>{{ r.get_kind_display }} Request</strong>
+      <div>{{ r.appointment.patient.full_name }} &middot; {{ r.appointment.get_patient_group_display }}</div>
+      <div class="small text-muted">
+        <span class="code">{{ r.appointment.reference }}</span>{% if user.is_front_desk %} &middot; {{ r.requester_label }}{% endif %}
+        {% if r.requested_start %} &middot; {{ r.requested_start|date:"M j, Y g:i A" }}{% endif %}
+      </div>
+    </div>
+    <div class="dashboard-row-actions">
+      {% include "staff/_request_badge.html" %}
+      <a class="btn btn-sm btn-outline-primary btn-schedule" href="{% url 'staff_appointment_detail' r.appointment_id %}#request-{{ r.pk }}">View Request</a>
+    </div>
+  </div>
+  {% empty %}<p class="text-muted px-3 py-3 mb-0">No requests.</p>{% endfor %}
+</section>

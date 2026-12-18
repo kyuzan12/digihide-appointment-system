@@ -1,0 +1,25 @@
+{% load ui %}
+<section class="panel dashboard-schedule p-0">
+  <h2 class="panel-title dashboard-section-heading mb-0">{{ heading }}</h2>
+  <div class="schedule-groups">
+    {% for label, appointments in groups %}
+    {% if label != "Unrecorded" or appointments %}
+    <section class="schedule-column{% if label == 'Unrecorded' %} schedule-column-wide{% elif label == 'Non-PWUD' %} schedule-column-non-pwud{% endif %}">
+      <h3 class="schedule-column-heading">{{ label }}</h3>
+      {% for a in appointments %}
+      <div class="row-card dashboard-row">
+        <div class="dashboard-row-main">
+          <strong>{{ a.patient.full_name }}</strong>
+          <span class="table-meta">{% if not today_only %}{{ a.start|date:"D, M j" }} &middot; {% endif %}{{ a.start|time:"g:i A" }} &middot; {{ a.service.name }}</span>
+        </div>
+        <div class="dashboard-row-actions">
+          <span class="badge bg-{{ a.status|badge }}">{{ a.get_status_display }}</span>
+          {% url 'staff_appointment_detail' a.pk as u %}{% include "partials/view_btn.html" with url=u %}
+        </div>
+      </div>
+      {% empty %}<p class="schedule-empty">No appointments.</p>{% endfor %}
+    </section>
+    {% endif %}
+    {% endfor %}
+  </div>
+</section>

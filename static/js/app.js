@@ -49,11 +49,17 @@
       fp.altInput.parentNode.insertBefore(field, fp.altInput); field.appendChild(fp.altInput);
       field.insertAdjacentHTML("beforeend", '<svg class="date-icon" xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>');
       if (el.dataset.clearable) {        // optional filter dates: a small button to empty the field
-        var group = document.createElement("div"); group.className = "input-group";
+        var group = document.createElement("div"); group.className = "input-group date-filter-group";
         field.parentNode.insertBefore(group, field); group.appendChild(field);
         var clear = document.createElement("button"); clear.type = "button"; clear.className = "btn btn-outline-secondary btn-clear-date";
         clear.setAttribute("aria-label", "Clear date"); clear.innerHTML = "&times;"; group.appendChild(clear);
-        clear.addEventListener("click", function () { fp.clear(); });
+        var updateClear = function () {
+          clear.hidden = !fp.selectedDates.length;
+          group.classList.toggle("has-date", !clear.hidden);
+        };
+        updateClear();
+        fp.config.onChange.push(updateClear);
+        clear.addEventListener("click", function () { fp.clear(); fp.altInput.focus(); });
       }
     });
   }
@@ -89,20 +95,42 @@
   document.addEventListener("DOMContentLoaded", function () { initAll(document); });
   document.addEventListener("htmx:afterSwap", function (e) { initAll(e.target); });
 
+  var copyButtons = new WeakMap();
   document.addEventListener("click", function (e) {
     var btn = e.target.closest("[data-copy]");
     if (!btn) return;
-    var text = btn.getAttribute("data-copy"), done = function () {
-      var old = btn.textContent; btn.textContent = "Copied!"; btn.classList.add("copied");
-      setTimeout(function () { btn.textContent = old; btn.classList.remove("copied"); }, 1800);
+    var state = copyButtons.get(btn);
+    if (!state) {
+      state = { label: btn.textContent, timer: null };
+      copyButtons.set(btn, state);
+    }
+    var text = btn.getAttribute("data-copy");
+    var feedback = function (copied) {
+      clearTimeout(state.timer);
+      btn.textContent = copied ? "Copied!" : "Copy Failed";
+      btn.classList.toggle("copied", copied);
+      state.timer = setTimeout(function () {
+        btn.textContent = state.label;
+        btn.classList.remove("copied");
+      }, 1800);
     };
     var fallback = function () {
-      var t = document.createElement("textarea"); t.value = text; t.style.position = "fixed"; t.style.opacity = "0";
-      document.body.appendChild(t); t.select();
-      try { document.execCommand("copy"); } catch (err) {}
-      document.body.removeChild(t); done();
+      var input = document.createElement("textarea");
+      input.value = text;
+      input.style.position = "fixed";
+      input.style.opacity = "0";
+      document.body.appendChild(input);
+      input.select();
+      var copied = false;
+      try { copied = document.execCommand("copy"); } catch (err) {}
+      input.remove();
+      btn.focus();
+      feedback(copied);
     };
-    if (navigator.clipboard && window.isSecureContext) { navigator.clipboard.writeText(text).then(done, fallback); }
-    else { fallback(); }
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(text).then(function () { feedback(true); }, fallback);
+    } else {
+      fallback();
+    }
   });
 })();

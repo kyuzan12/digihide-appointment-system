@@ -5,12 +5,12 @@
     <div class="slip-sub">DigiHIDE Appointment Slip</div>
   </div>
   <div class="slip-ref">
-    <div class="slip-ref-label">Reference Code</div>
+    <div class="slip-ref-label">Appointment Reference Code</div>
     <div class="slip-ref-code">{{ appt.reference }}</div>
     <span class="slip-status slip-{{ appt.status }}">{{ appt.get_status_display }}</span>
   </div>
   <table class="slip-table">
-    <tr><th>Patient</th><td>{{ patient_name }}</td></tr>
+    <tr><th>Patient</th><td>{{ appt.patient.full_name }}</td></tr>
     <tr><th>Service</th><td>{{ appt.service.name }}</td></tr>
     <tr><th>Date</th><td>{{ appt.start|date:"l, F j, Y" }}</td></tr>
     <tr><th>Time</th><td>{{ appt.start|time:"g:i A" }}</td></tr>
@@ -18,8 +18,7 @@
   </table>
   <ul class="slip-notes">
     <li>Please arrive 15 minutes before your schedule.</li>
-    <li>Bring a valid ID and keep this reference code.</li>
-    <li>Your status may change after staff review. Check it online with your reference code.</li>
+    <li>Use your appointment reference code to check your appointment online.</li>
   </ul>
   <div class="slip-foot">Printed on {% now "F j, Y g:i A" %}</div>
 </section>

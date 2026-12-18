@@ -1,10 +1,22 @@
 {% extends "base_staff.html" %}
 {% block content %}
-<div class="page-head"><div><h1 class="page-title">Notifications</h1><div class="page-sub">Updates about requests, messages and appointment changes. Unread ones are highlighted.</div></div>
-  <div class="actions"><form method="post" action="{% url 'staff_notifications_read_all' %}">{% csrf_token %}<button class="btn btn-outline-primary btn-sm">Mark all as read</button></form></div></div>
-<div class="panel p-0 overflow-hidden">
-  {% for n in page %}<a class="notif-item {% if not n.is_read %}unread{% endif %}" href="{% url 'staff_notification_open' n.pk %}"><span class="dot"></span><span>{{ n.text }}<span class="d-block small text-muted fw-normal">{{ n.created_at|date:"M j, Y g:i A" }}</span></span></a>
-  {% empty %}<p class="text-muted p-4 mb-0">No notifications yet.</p>{% endfor %}
+<div class="notification-center">
+  <div class="page-head">
+    <h1 class="page-title">Notifications</h1>
+    {% if has_unread_notifications %}
+    <div class="actions"><form method="post" action="{% url 'staff_notifications_read_all' %}">{% csrf_token %}
+      <button class="btn btn-outline-secondary">Mark All as Read</button>
+    </form></div>
+    {% endif %}
+  </div>
+  <nav class="tabs-lite" aria-label="Show Notifications">
+    <a href="{% url 'staff_notifications' %}"{% if not show_unread %} class="active" aria-current="page"{% endif %}>All</a>
+    <a href="?show=unread"{% if show_unread %} class="active" aria-current="page"{% endif %}>Unread</a>
+  </nav>
+  <div class="panel notification-list">
+    {% for n in page %}{% include "staff/_notification_item.html" %}{% empty %}
+    <p class="text-muted mb-0">{% if show_unread %}You're all caught up.{% else %}No notifications yet.{% endif %}</p>{% endfor %}
+  </div>
+  <div class="mt-3">{% include "partials/pager.html" %}</div>
 </div>
-<div class="mt-3">{% include "partials/pager.html" %}</div>
 {% endblock %}

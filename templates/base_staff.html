@@ -11,7 +11,7 @@
       {% if user.is_front_desk %}
         <li><a class="nav-link {% if url == 'staff_calendar' %}active{% endif %}" href="{% url 'staff_calendar' %}">Calendar</a></li>
         <li><a class="nav-link {% if 'appointments' in path %}active{% endif %}" href="{% url 'staff_appointments' %}">Appointments</a></li>
-        <li><a class="nav-link {% if 'requests' in path %}active{% endif %}" href="{% url 'staff_requests' %}">Requests{% if open_requests_count %}<span class="badge rounded-pill">{{ open_requests_count }}</span>{% endif %}</a></li>
+        <li><a class="nav-link {% if 'requests' in path %}active{% endif %}" href="{% url 'staff_requests' %}">Requests</a></li>
         <li><a class="nav-link {% if '/staff/book' in path %}active{% endif %}" href="{% url 'staff_book_service' %}">New Booking</a></li>
         <li><a class="nav-link {% if url == 'staff_availability' %}active{% endif %}" href="{% url 'staff_availability' %}">Doctor Availability</a></li>
         <li><a class="nav-link {% if 'patients' in path %}active{% endif %}" href="{% url 'staff_patients' %}">Patients</a></li>
@@ -20,7 +20,7 @@
       {% elif user.is_provider_role %}
         <li><a class="nav-link {% if 'appointments' in path %}active{% endif %}" href="{% url 'staff_appointments' %}">Appointments</a></li>
         <li><a class="nav-link {% if url == 'staff_calendar' %}active{% endif %}" href="{% url 'staff_calendar' %}">Calendar</a></li>
-        <li><a class="nav-link {% if 'requests' in path %}active{% endif %}" href="{% url 'staff_requests' %}">Requests{% if open_requests_count %}<span class="badge rounded-pill">{{ open_requests_count }}</span>{% endif %}</a></li>
+        <li><a class="nav-link {% if 'requests' in path %}active{% endif %}" href="{% url 'staff_requests' %}">Requests</a></li>
         <li><a class="nav-link {% if url == 'staff_availability' %}active{% endif %}" href="{% url 'staff_availability' %}">Availability</a></li>
         <li><a class="nav-link {% if 'patients' in path %}active{% endif %}" href="{% url 'staff_patients' %}">Patients</a></li>
         {% if user.is_head_doctor %}<li><a class="nav-link {% if url == 'staff_reports' %}active{% endif %}" href="{% url 'staff_reports' %}">Reports</a></li>{% endif %}
@@ -28,10 +28,10 @@
         <li class="nav-heading">People</li>
         <li><a class="nav-link {% if 'accounts/staff' in path %}active{% endif %}" href="{% url 'accounts:staff_list' %}">Staff Accounts</a></li>
         <li><a class="nav-link {% if 'providers' in path %}active{% endif %}" href="{% url 'providers_list' %}">Providers</a></li>
-        <li class="nav-heading">Services &amp; settings</li>
+        <li class="nav-heading">Services &amp; Settings</li>
         <li><a class="nav-link {% if 'categories' in path %}active{% endif %}" href="{% url 'categories_list' %}">Categories</a></li>
         <li><a class="nav-link {% if '/services/' in path %}active{% endif %}" href="{% url 'services_list' %}">Services</a></li>
-        <li><a class="nav-link {% if 'overview' in path %}active{% endif %}" href="{% url 'services_overview' %}">Services &Amp; Doctors</a></li>
+        <li><a class="nav-link {% if 'overview' in path %}active{% endif %}" href="{% url 'services_overview' %}">Services &amp; Doctors</a></li>
         <li><a class="nav-link {% if 'purposes' in path %}active{% endif %}" href="{% url 'purposes_list' %}">Appointment Purposes</a></li>
         <li><a class="nav-link {% if 'faqs' in path %}active{% endif %}" href="{% url 'faqs_list' %}">FAQ</a></li>
         <li class="nav-heading">Monitoring</li>
@@ -50,7 +50,7 @@
     <div class="staff-topbar">
       <button class="btn btn-outline-light btn-sm d-lg-none" type="button" data-bs-toggle="offcanvas" data-bs-target="#sidebar">&#9776; Menu</button>
       <span class="topbar-brand d-lg-none">DigiHIDE Staff</span>
-      <div class="ms-auto">{% include "staff/_bell.html" with extra_class="" %}</div>
+      <div class="ms-auto">{% include "staff/_bell.html" %}</div>
     </div>
     <main class="staff-content">
       {% for m in messages %}<div class="alert alert-{% if m.tags == 'error' %}danger{% else %}{{ m.tags|default:'info' }}{% endif %}">{{ m }}</div>{% endfor %}

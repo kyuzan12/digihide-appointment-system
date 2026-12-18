@@ -6,51 +6,60 @@
   <div><h1 class="page-title code">{{ appt.reference }}</h1><div class="page-sub">{{ appt.start|date:"l, F j, Y" }} &middot; {{ appt.start|time:"g:i A" }}</div></div>
   <div class="actions"><span class="badge bg-{{ appt.status|badge }} fs-6">{{ appt.get_status_display }}</span></div>
 </div>
-<div class="row g-4">
+{% if open_requests %}
+<div class="mb-3">{% include "staff/_appointment_requests.html" with requests=open_requests urgent=True heading="Open Requests" heading_id="open-requests" %}</div>
+{% endif %}
+<div class="row g-3 appointment-layout">
   <div class="col-lg-7">
-    <div class="panel mb-3"><dl class="row mb-0">
-      <dt class="col-4">Patient</dt><dd class="col-8">{% if user.is_front_desk %}<a href="{% url 'staff_patient_detail' appt.patient.pk %}">{{ appt.patient.full_name }}</a>{% if duplicates %} <span class="badge badge-soft">Possible duplicate record</span>{% endif %}{% else %}{{ appt.patient.full_name }}{% endif %}</dd>
-      <dt class="col-4">Contact</dt><dd class="col-8">{{ appt.patient.contact_number }}{% if appt.patient.email %} &middot; {{ appt.patient.email }}{% endif %}</dd>
-      <dt class="col-4">Service</dt><dd class="col-8">{{ appt.service.name }}</dd>
-      <dt class="col-4">Doctor</dt><dd class="col-8">{{ appt.doctor_label }}</dd>
-      <dt class="col-4">Purpose</dt><dd class="col-8">{{ appt.purpose }}</dd>
-      <dt class="col-4">Notes</dt><dd class="col-8">{{ appt.notes|default:"-" }}</dd>
-      <dt class="col-4">Source</dt><dd class="col-8 {% if not appt.cancel_reason %}mb-0{% endif %}">{{ appt.get_source_display }}</dd>
-      {% if appt.cancel_reason %}<dt class="col-4">Cancel Reason</dt><dd class="col-8 mb-0">{{ appt.cancel_reason }}</dd>{% endif %}
-    </dl></div>
-    <div class="panel"><h2 class="panel-title">Status History</h2>
-      {% for l in log %}<div class="small py-1">{{ l.created_at|date:"M j, Y g:i A" }} &middot; <strong>{{ l.to_status }}</strong> &middot; {% if l.by %}{{ l.by.display_name }}{% else %}{{ l.by_label|default:"system" }}{% endif %}{% if l.note %} &middot; {{ l.note }}{% endif %}</div>{% endfor %}</div>
+    <section class="panel mb-3">
+      <div class="section-heading mb-3">
+        <h2 class="panel-title mb-0">Appointment Details</h2>
+        <a class="btn btn-sm btn-outline-secondary" href="{% url 'staff_patient_detail' appt.patient.pk %}">View Patient Info</a>
+      </div>
+      <dl class="appointment-facts mb-0">
+      <dt>Patient</dt><dd>{{ appt.patient.full_name }}{% if duplicates %} <span class="badge badge-soft">Possible Duplicate Record</span>{% endif %}</dd>
+      <dt>Patient Classification</dt><dd>{{ appt.get_patient_group_display }}</dd>
+      <dt>Contact</dt><dd>{{ appt.patient.contact_number }}{% if appt.patient.email %} &middot; {{ appt.patient.email }}{% endif %}</dd>
+      <dt>Service</dt><dd>{{ appt.service.name }}</dd>
+      <dt>Doctor</dt><dd>{{ appt.doctor_label }}</dd>
+      <dt>Purpose</dt><dd>{{ appt.purpose }}</dd>
+      <dt>Notes</dt><dd>{{ appt.notes|default:"-" }}</dd>
+      <dt>Source</dt><dd>{{ appt.get_source_display }}</dd>
+      {% if appt.cancel_reason %}<dt>Cancel Reason</dt><dd>{{ appt.cancel_reason }}</dd>{% endif %}
+      {% if user.is_front_desk %}
+      <dt>Appointment Reference Code</dt><dd class="appointment-reference"><span class="code">{{ appt.reference }}</span>
+        <button type="button" class="btn btn-sm btn-outline-secondary" data-copy="{{ appt.reference }}">Copy Reference Code</button></dd>
+      {% endif %}
+    </dl></section>
+    <section class="panel mb-3">
+      <h2 class="panel-title">Status History</h2>
+      <ol class="list-unstyled status-history mb-0">{% for l in log %}
+        <li><span class="badge bg-{{ l.to_status|badge }}">{{ l.to_status|status_label }}</span>
+          <time datetime="{{ l.created_at|date:'c' }}">{{ l.created_at|date:"M j, Y g:i A" }}</time>
+          <span>{% if l.by %}{{ l.by.display_name }}{% else %}{{ l.by_label|default:"System"|label_title }}{% endif %}</span>
+          {% if l.note %}<small class="text-muted text-wrap-anywhere">{% if l.note == "Booked by staff" or l.note == "Submitted online" %}{{ l.note|label_title }}{% else %}{{ l.note }}{% endif %}</small>{% endif %}
+        </li>
+      {% empty %}<li class="text-muted small">No status history.</li>{% endfor %}</ol>
+    </section>
+    {% include "staff/_appointment_requests.html" with requests=closed_requests heading="Request History" heading_id="request-history" %}
   </div>
   <div class="col-lg-5">
-    <div class="panel mb-3"><h2 class="panel-title">Actions</h2>
+    <div class="panel mb-3"><h2 class="panel-title">Appointment Actions</h2>
       {% if not actions %}<p class="text-muted mb-0">{% if user.is_provider_role and appt.status == 'pending' %}Waiting for the front desk to approve. You can message them below.{% elif user.is_provider_role and appt.status == 'approved' %}You can mark it completed or no-show once the visit time has come.{% else %}No actions available.{% endif %}</p>{% endif %}
       <div class="d-grid gap-2">
-        {% if 'approved' in actions %}<form method="post" action="{% url 'staff_appointment_action' appt.pk %}">{% csrf_token %}<input type="hidden" name="to" value="approved"><button class="btn btn-primary w-100">Approve</button></form>{% endif %}
-        {% if 'rescheduled' in actions %}<a class="btn btn-outline-primary" href="{% url 'staff_appointment_reschedule' appt.pk %}">Reschedule</a>{% endif %}
+        {% if 'approved' in actions %}<form method="post" action="{% url 'staff_appointment_action' appt.pk %}">{% csrf_token %}<input type="hidden" name="to" value="approved"><button class="btn btn-success w-100">Approve Appointment</button></form>{% endif %}
+        {% if 'rescheduled' in actions %}<a class="btn btn-outline-primary btn-schedule" href="{% url 'staff_appointment_reschedule' appt.pk %}">Reschedule Appointment</a>{% endif %}
         {% if 'completed' in actions %}<form method="post" action="{% url 'staff_appointment_action' appt.pk %}">{% csrf_token %}<input type="hidden" name="to" value="completed"><button class="btn btn-secondary w-100">Mark Completed</button></form>{% endif %}
         {% if 'no_show' in actions %}<form method="post" action="{% url 'staff_appointment_action' appt.pk %}">{% csrf_token %}<input type="hidden" name="to" value="no_show"><button class="btn btn-dark w-100">Mark No-Show</button></form>{% endif %}
-        {% if 'cancelled' in actions %}<form method="post" action="{% url 'staff_appointment_action' appt.pk %}" class="border rounded-3 p-2">{% csrf_token %}<input type="hidden" name="to" value="cancelled">
-          <input class="form-control mb-2" name="reason" placeholder="Reason for cancelling (required)" required maxlength="300"><button class="btn btn-outline-danger w-100">Cancel Appointment</button></form>{% endif %}
+        {% if 'cancelled' in actions %}<form method="post" action="{% url 'staff_appointment_action' appt.pk %}" class="appointment-cancel">{% csrf_token %}<input type="hidden" name="to" value="cancelled">
+          <label class="form-label small" for="cancel-reason">Reason for Cancelling <span class="req">*</span></label>
+          <input class="form-control mb-2" id="cancel-reason" name="reason" required maxlength="300"><button class="btn btn-outline-danger w-100">Cancel Appointment</button></form>{% endif %}
       </div></div>
-    {% if requests %}<div class="panel mb-3"><h2 class="panel-title">Requests {% if open_requests %}<span class="badge bg-warning text-dark ms-1">{{ open_requests }} Open</span>{% endif %}</h2>
-      {% for r in requests %}<div class="border rounded-3 p-2 mb-2 {% if r.is_open %}border-warning{% endif %}">
-        <div class="d-flex justify-content-between align-items-start gap-2"><div><strong>{{ r.get_kind_display }}</strong> <span class="text-muted small">from {{ r.requester_label }} &middot; {{ r.created_at|date:"M j, g:i A" }}</span></div>
-          <span class="badge {% if r.status == 'open' %}bg-warning text-dark{% elif r.status == 'approved' %}bg-success{% elif r.status == 'declined' %}bg-danger{% else %}bg-secondary{% endif %}">{{ r.get_status_display }}</span></div>
-        {% if r.requested_start %}<div class="small mt-1">Wants: <strong>{{ r.requested_start|date:"l, M j, Y" }} at {{ r.requested_start|time:"g:i A" }}</strong></div>{% endif %}
-        {% if r.reason %}<div class="small text-muted mt-1">{{ r.reason }}</div>{% endif %}
-        {% if not r.is_open and r.handled_by %}<div class="small text-muted mt-1">{{ r.get_status_display }} by {{ r.handled_by.display_name }}{% if r.response %}: {{ r.response }}{% endif %}</div>{% endif %}
-        {% if r.is_open and user.is_front_desk %}
-        <div class="d-flex flex-wrap gap-2 mt-2">
-          {% if r.kind == 'cancel' or r.requested_start %}<form method="post" action="{% url 'staff_request_approve' r.pk %}">{% csrf_token %}<button class="btn btn-sm btn-primary">{% if r.kind == 'cancel' %}Approve and Cancel{% else %}Approve New Time{% endif %}</button></form>
-          {% else %}<a class="btn btn-sm btn-primary" href="{% url 'staff_appointment_reschedule' appt.pk %}">Choose a New Time</a>{% endif %}
-          <form method="post" action="{% url 'staff_request_decline' r.pk %}" class="d-flex gap-2 flex-grow-1">{% csrf_token %}<input class="form-control form-control-sm" style="min-height:2.1rem" name="response" placeholder="Reason for declining" required maxlength="300"><button class="btn btn-sm btn-outline-danger">Decline</button></form>
-        </div>{% endif %}
-      </div>{% endfor %}</div>{% endif %}
     {% if user.is_provider_role and appt.is_active %}<div class="panel mb-3"><h2 class="panel-title">Ask the Front Desk</h2>
       <form method="post" action="{% url 'staff_request_create' appt.pk %}">{% csrf_token %}
         <select class="form-select mb-2" name="kind" required><option value="">What do you need?</option><option value="reschedule">Reschedule this appointment</option><option value="cancel">Cancel this appointment</option></select>
         <input class="form-control mb-2" name="reason" maxlength="300" placeholder="Reason (required)" required>
-        <button class="btn btn-outline-primary btn-sm">Send Request</button></form>
+        <button class="btn btn-outline-primary btn-schedule btn-sm">Send Request</button></form>
       <p class="small text-muted mt-2 mb-0">You will get a notification when the front desk decides.</p></div>{% endif %}
     <div class="panel"><h2 class="panel-title">Messages</h2>
       <div class="thread mb-2">

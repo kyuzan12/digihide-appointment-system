@@ -8,10 +8,12 @@ from datetime import date, datetime, timedelta
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
-from django.db.models import Count, Q
+from django.db.models import Case, Count, Exists, OuterRef, Q, Subquery, Value, When
+from django.db.models.functions import Coalesce
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme
 
 from accounts.decorators import role_required
 from accounts.models import User
@@ -23,6 +25,26 @@ from .models import (Appointment, AppointmentNote, ChangeRequest, Notification, 
 
 FRONT, PROV, ADMIN = User.FRONT_DESK, User.PROVIDER, User.ADMIN
 STAFF_ALL = (FRONT, PROV, ADMIN)
+OPEN_RESCHEDULE = Q(status=ChangeRequest.OPEN, kind=ChangeRequest.RESCHEDULE)
+PATIENT_GROUP_FILTERS = {
+    group.value or "unrecorded": group for group in Appointment.PatientGroup
+}
+
+
+def _filter_by_group(request, qs, field="patient_group"):
+    selection = request.GET.get("patient_group", "")
+    if selection in PATIENT_GROUP_FILTERS:
+        qs = qs.filter(**{field: PATIENT_GROUP_FILTERS[selection].value})
+    return qs, {"patient_group": selection, "patient_groups": PATIENT_GROUP_FILTERS.items()}
+
+
+def _prioritize_requests(qs, *order):
+    return qs.order_by(Case(When(OPEN_RESCHEDULE, then=Value(0)), default=Value(1)), *order)
+
+
+def _dashboard_groups(qs, limit):
+    return [(group.label, qs.filter(patient_group=group).order_by("start", "pk")[:limit])
+            for group in Appointment.PatientGroup]
 
 
 def _scoped_appointments(user):
@@ -40,6 +62,15 @@ def dashboard(request):
     user, today = request.user, timezone.localdate()
     ctx = {}
     if user.is_admin_role:
+        active = Appointment.objects.filter(status__in=Appointment.ACTIVE_STATUSES)
+        counts = {
+            row["patient_group"]: row
+            for row in active.values("patient_group").annotate(
+                today=Count("id", filter=Q(start__date=today)),
+                upcoming=Count("id", filter=Q(start__date__gt=today)),
+            )
+        }
+        ctx["schedule_counts"] = [(group.label, counts.get(group, {})) for group in Appointment.PatientGroup]
         ctx.update(total_appointments=Appointment.objects.count(),
                    active_staff=User.objects.filter(is_active=True).count(),
                    active_services=Service.objects.filter(is_active=True).count(),
@@ -47,21 +78,22 @@ def dashboard(request):
                    by_status=[(label, Appointment.objects.filter(status=v).count()) for v, label in Appointment.STATUS_CHOICES])
     else:
         qs = _scoped_appointments(user)
+        active = qs.filter(status__in=Appointment.ACTIVE_STATUSES)
+        todays = active.filter(start__date=today)
+        pending = qs.filter(status=Appointment.PENDING)
         ctx.update(
-            today_count=qs.filter(start__date=today, status__in=Appointment.ACTIVE_STATUSES).count(),
-            pending_count=qs.filter(status=Appointment.PENDING).count(),
-            approved_today=qs.filter(start__date=today, status=Appointment.APPROVED).count(),
-            patients_count=Patient.objects.count() if user.is_front_desk else
-            Patient.objects.filter(appointments__provider__user=user).distinct().count(),
-            todays=qs.filter(start__date=today, status__in=Appointment.ACTIVE_STATUSES).order_by("start")[:10],
-            needs_review=qs.filter(status=Appointment.PENDING).order_by("start")[:8] if user.is_front_desk else [])
+            today_count=todays.count(),
+            pending_count=pending.count(),
+            approved_today=todays.filter(status=Appointment.APPROVED).count(),
+            patients_count=_scoped_patients(user).count(),
+            today_groups=_dashboard_groups(todays, 10),
+            upcoming_groups=_dashboard_groups(active.filter(start__date__gt=today), 8),
+        )
         reqs = ChangeRequest.objects.select_related("appointment__patient", "requested_by")
         if user.is_front_desk:
-            ctx["requests"] = reqs.filter(status=ChangeRequest.OPEN).order_by("created_at")[:8]
+            ctx["requests"] = _prioritize_requests(reqs.filter(status=ChangeRequest.OPEN), "created_at", "pk")[:8]
         else:
-            ctx["requests"] = reqs.filter(requested_by=user)[:5]              # my requests and what the front desk decided
-            ctx["upcoming"] = qs.filter(start__gte=timezone.now(), status__in=Appointment.ACTIVE_STATUSES).order_by("start")[:8]
-    ctx["recent_notifications"] = Notification.objects.filter(user=user, is_read=False)[:5]
+            ctx["requests"] = reqs.filter(requested_by=user)[:5]
     return render(request, "staff/dashboard.html", ctx)
 
 
@@ -70,7 +102,9 @@ def appointment_list(request):
     qs = _scoped_appointments(request.user)
     q, status, day = request.GET.get("q", "").strip(), request.GET.get("status", ""), request.GET.get("date", "")
     if q:
-        qs = qs.filter(Q(reference__icontains=q) | Q(patient__first_name__icontains=q) | Q(patient__last_name__icontains=q))
+        code = "".join(q.split()).replace("-", "").upper()
+        qs = qs.filter(Q(reference__icontains=q) | Q(public_reference=code[-26:]) |
+                       Q(patient__first_name__icontains=q) | Q(patient__last_name__icontains=q))
     if status in dict(Appointment.STATUS_CHOICES):
         qs = qs.filter(status=status)
     if day:
@@ -78,22 +112,27 @@ def appointment_list(request):
             qs = qs.filter(start__date=date.fromisoformat(day))
         except ValueError:
             pass
-    page = Paginator(qs.order_by("-start"), 15).get_page(request.GET.get("page"))
+    qs, group_filter = _filter_by_group(request, qs)
+    pending_changes = ChangeRequest.objects.filter(OPEN_RESCHEDULE, appointment_id=OuterRef("pk"))
+    qs = qs.annotate(needs_rescheduling=Exists(pending_changes))
+    order = ("-needs_rescheduling", "-start", "-pk") if request.user.is_front_desk else ("-start", "-pk")
+    page = Paginator(qs.order_by(*order), 15).get_page(request.GET.get("page"))
     params = request.GET.copy(); params.pop("page", None)
     return render(request, "staff/appointment_list.html", {
         "page": page, "q": q, "status": status, "day": day, "statuses": Appointment.STATUS_CHOICES,
-        "querystring": params.urlencode()})
+        "querystring": params.urlencode(), **group_filter})
 
 
 @role_required(FRONT, PROV)
 def appointment_detail(request, pk):
     appt = get_object_or_404(_scoped_appointments(request.user), pk=pk)
     actions = svc.allowed_actions(request.user, appt)
+    requests = list(_prioritize_requests(appt.requests.select_related("requested_by", "handled_by"), "created_at", "pk"))
     return render(request, "staff/appointment_detail.html", {
         "appt": appt, "actions": actions, "log": appt.log.select_related("by"),
         "thread": appt.thread.select_related("author"),
-        "requests": appt.requests.select_related("requested_by", "handled_by"),
-        "open_requests": appt.requests.filter(status=ChangeRequest.OPEN).count(),
+        "open_requests": [r for r in requests if r.is_open],
+        "closed_requests": [r for r in reversed(requests) if not r.is_open],
         "duplicates": appt.patient.possible_duplicates().count() if request.user.is_front_desk else 0})
 
 
@@ -161,8 +200,24 @@ def requests_list(request):
     show = request.GET.get("show", "open")
     if show == "open":
         qs = qs.filter(status=ChangeRequest.OPEN)
-    page = Paginator(qs.order_by("-created_at"), 15).get_page(request.GET.get("page"))
-    return render(request, "staff/requests.html", {"page": page, "show": show, "querystring": f"show={show}"})
+    qs, group_filter = _filter_by_group(request, qs, "appointment__patient_group")
+    page = Paginator(_prioritize_requests(qs, "-created_at", "-pk"), 15).get_page(request.GET.get("page"))
+    params = request.GET.copy()
+    params.pop("page", None)
+    return render(request, "staff/requests.html", {
+        "page": page, "show": show, "querystring": params.urlencode(), **group_filter})
+
+
+@role_required(*STAFF_ALL)
+def notifications(request):
+    show_unread = request.GET.get("show") == "unread"
+    items = Notification.objects.filter(user=request.user)
+    if show_unread:
+        items = items.filter(is_read=False)
+    page = Paginator(items, 20).get_page(request.GET.get("page"))
+    return render(request, "staff/notifications.html", {
+        "page": page, "show_unread": show_unread, "querystring": "show=unread" if show_unread else "",
+    })
 
 
 @role_required(FRONT, PROV, ADMIN)
@@ -178,7 +233,10 @@ def notification_open(request, pk):
 def notifications_read_all(request):
     if request.method == "POST":
         Notification.objects.filter(user=request.user, is_read=False).update(is_read=True)
-    return redirect(request.META.get("HTTP_REFERER") or "staff_dashboard")
+    previous = request.META.get("HTTP_REFERER", "")
+    if url_has_allowed_host_and_scheme(previous, {request.get_host()}, require_https=request.is_secure()):
+        return redirect(previous)
+    return redirect("staff_dashboard")
 
 
 @role_required(FRONT, PROV)
@@ -198,20 +256,37 @@ def appointment_action(request, pk):
     return redirect("staff_appointment_detail", pk=pk)
 
 
+def _reschedule_providers(appt):
+    if appt.service.requires_doctor:
+        return list(svc.eligible_providers(appt.service))
+    return []
+
+
+def _reschedule_provider(appt, providers, selection):
+    if not appt.service.requires_doctor:
+        return None
+    if selection:
+        return next((p for p in providers if str(p.pk) == selection), None)
+    return next((p for p in providers if p.pk == appt.provider_id), providers[0] if providers else None)
+
+
 @role_required(FRONT)
 def appointment_reschedule(request, pk):
     appt = get_object_or_404(_scoped_appointments(request.user), pk=pk)
     if Appointment.RESCHEDULED not in svc.allowed_actions(request.user, appt):
         messages.error(request, "This appointment can no longer be rescheduled.")
         return redirect("staff_appointment_detail", pk=pk)
-    providers = svc.eligible_providers(appt.service) if appt.service.requires_doctor else Provider.objects.none()
+    providers = _reschedule_providers(appt)
+    selection = request.POST.get("provider") if request.method == "POST" else request.GET.get("provider")
+    provider = _reschedule_provider(appt, providers, selection)
     if request.method == "POST":
         try:
+            if appt.service.requires_doctor and not provider:
+                raise svc.NotAllowed("Choose an available doctor.")
             start = datetime.fromisoformat(request.POST.get("start", ""))
             start = timezone.make_aware(start) if timezone.is_naive(start) else start
-            prov = (providers.filter(pk=request.POST.get("provider")).first() or appt.provider) if providers else None
-            svc.change_status(appt, Appointment.RESCHEDULED, user=request.user, new_start=start, new_provider=prov,
-                              note=request.POST.get("reason", "Rescheduled by staff"))
+            svc.change_status(appt, Appointment.RESCHEDULED, user=request.user, new_start=start, new_provider=provider,
+                              note=request.POST.get("reason") or "Rescheduled by Staff")
             log(request, "appointment_rescheduled", appt.reference)
             messages.success(request, "Rescheduled. Approve it once the patient has confirmed.")
             return redirect("staff_appointment_detail", pk=pk)
@@ -219,25 +294,32 @@ def appointment_reschedule(request, pk):
             messages.error(request, "Choose a new date and time.")
         except (svc.NotAllowed, svc.SlotTaken) as e:
             messages.error(request, str(e))
+
     earliest, last_day = svc.bookable_window(staff=True)
-    enabled = svc.available_dates(appt.service, None, staff=True, exclude_appointment=appt)
-    return render(request, "staff/reschedule.html", {"appt": appt, "providers": providers,
-                  "min_date": earliest.date().isoformat(), "max_date": last_day.isoformat(),
-                  "enabled_json": json.dumps(enabled), "no_dates": not enabled})
+    enabled = (svc.available_dates(appt.service, provider, staff=True, exclude_appointment=appt)
+               if provider or not appt.service.requires_doctor else [])
+    template = ("staff/_reschedule_dates.html" if request.headers.get("HX-Target") == "reschedule-dates"
+                else "staff/reschedule.html")
+    return render(request, template, {
+        "appt": appt, "providers": providers, "selected_provider": provider,
+        "min_date": earliest.date().isoformat(), "max_date": last_day.isoformat(),
+        "enabled_json": json.dumps(enabled), "no_dates": not enabled,
+    })
 
 
 @role_required(FRONT)
 def reschedule_slots(request, pk):
-    appt = get_object_or_404(Appointment, pk=pk)
+    appt = get_object_or_404(_scoped_appointments(request.user), pk=pk)
     try:
         day = date.fromisoformat(request.GET.get("date", ""))
     except ValueError:
-        return render(request, "booking/_slots.html", {"morning": [], "afternoon": [], "error": "Choose a date."})
-    prov = None
-    if appt.service.requires_doctor:
-        prov = svc.eligible_providers(appt.service).filter(pk=request.GET.get("provider")).first() or appt.provider
-    morning, afternoon = svc.group_slots(svc.slots_for(appt.service, day, prov, exclude_appointment=appt, staff=True))
-    return render(request, "booking/_slots.html", {"morning": morning, "afternoon": afternoon, "day": day})
+        return render(request, "booking/_slots.html", {"error": "Choose a date."})
+    provider = _reschedule_provider(appt, _reschedule_providers(appt), request.GET.get("provider"))
+    if appt.service.requires_doctor and not provider:
+        return render(request, "booking/_slots.html", {"error": "Choose an available doctor."})
+    slots = svc.slots_for(appt.service, day, provider, exclude_appointment=appt, staff=True)
+    morning, afternoon = svc.group_slots(slots)
+    return render(request, "booking/_slots.html", {"day": day, "morning": morning, "afternoon": afternoon})
 
 
 def _sunday_start(d):
@@ -278,6 +360,7 @@ def calendar_view(request):
     qs = _scoped_appointments(request.user).filter(start__date__gte=lo, start__date__lte=hi).exclude(status=Appointment.CANCELLED)
     if request.user.is_front_desk and prov.isdigit():
         qs = qs.filter(provider_id=int(prov))
+    qs, group_filter = _filter_by_group(request, qs)
     by_day = {}
     for a in qs.order_by("start"):
         by_day.setdefault(timezone.localtime(a.start).date(), []).append(a)
@@ -287,7 +370,7 @@ def calendar_view(request):
     return render(request, "staff/calendar.html", {
         "view": view, "weeks": weeks, "nav": nav, "prov": prov, "month_value": month_value, "week_start": week_start,
         "providers": Provider.objects.filter(is_active=True) if request.user.is_front_desk else [],
-        "weekdays": ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]})
+        "weekdays": ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], **group_filter})
 
 
 @role_required(FRONT, PROV)
@@ -301,12 +384,16 @@ def calendar_day(request):
     prov = request.GET.get("provider", "")
     if request.user.is_front_desk and prov.isdigit():
         qs = qs.filter(provider_id=int(prov))
-    appts, step = list(qs.order_by("start")), svc.slot_delta()
-    seen = Counter((a.provider_id, a.start) for a in appts if a.is_active)
+    all_appts, step = list(qs.order_by("start")), svc.slot_delta()
+    selected_group = PATIENT_GROUP_FILTERS.get(request.GET.get("patient_group"))
+    appts = all_appts if selected_group is None else [a for a in all_appts if a.patient_group == selected_group]
+    seen = Counter((a.provider_id, a.start) for a in all_appts if a.provider_id and a.is_active)
     for a in appts:
         a.end = a.start + step
         a.overlap = a.is_active and seen[(a.provider_id, a.start)] > 1
-    return render(request, "staff/_day_panel.html", {"day": day, "appts": appts, "has_overlap": any(a.overlap for a in appts)})
+    groups = [(group.label, [a for a in appts if a.patient_group == group]) for group in Appointment.PatientGroup]
+    return render(request, "staff/_day_panel.html", {
+        "day": day, "appts": appts, "groups": groups, "has_overlap": any(a.overlap for a in appts)})
 
 
 @role_required(FRONT, PROV)
@@ -372,20 +459,26 @@ def patient_list(request):
     if q:
         qs = qs.filter(Q(first_name__icontains=q) | Q(last_name__icontains=q) | Q(contact_number__icontains=q)
                        | Q(extra_contacts__number__icontains=q)).distinct()
-    page = Paginator(qs, 20).get_page(request.GET.get("page"))
+    # Use the latest classification visible within the viewer's appointment scope.
+    latest = _scoped_appointments(request.user).filter(patient_id=OuterRef("pk")).order_by("-created_at", "-pk")
+    qs = qs.annotate(latest_group=Coalesce(Subquery(latest.values("patient_group")[:1]), Value("")))
+    qs, group_filter = _filter_by_group(request, qs, "latest_group")
+    params = request.GET.copy()
+    params.pop("page", None)
+    page = Paginator(qs.order_by("last_name", "first_name", "pk"), 15).get_page(request.GET.get("page"))
     if request.user.is_front_desk:
         for p in page:
             p.duplicate_count = p.possible_duplicates().count()
-    return render(request, "staff/patient_list.html", {"page": page, "q": q})
+    return render(request, "staff/patient_list.html", {"page": page, "q": q, "querystring": params.urlencode(), **group_filter})
 
 
 @role_required(FRONT, PROV)
 def patient_detail(request, pk):
     patient = get_object_or_404(_scoped_patients(request.user), pk=pk)
-    history = patient.appointments.select_related("service", "provider__user").order_by("-start")
+    history = patient.appointments.select_related("service", "provider__user").order_by("-start", "-pk")
     if request.user.is_provider_role:
         history = history.filter(provider__user=request.user)
-    ctx = {"patient": patient, "history": history}
+    ctx = {"patient": patient, "history": Paginator(history, 15).get_page(request.GET.get("page"))}
     if request.user.is_front_desk:
         ctx.update(duplicates=patient.possible_duplicates().prefetch_related("appointments", "extra_contacts"),
                    extra_contacts=patient.extra_contacts.all(), contact_form=ExtraContactForm(patient=patient))
@@ -461,15 +554,17 @@ def reports(request):
         start, end = end, start
     qs = Appointment.objects.filter(start__date__gte=start, start__date__lte=end)
 
+    classifications = dict(qs.values_list("patient_group").annotate(n=Count("id")))
+    qs, group_filter = _filter_by_group(request, qs)
     if request.GET.get("export") == "csv" and user.is_front_desk:
         log(request, "report_exported", f"{start} to {end}")
         resp = HttpResponse(content_type="text/csv")
         resp["Content-Disposition"] = f'attachment; filename="appointments_{start}_{end}.csv"'
         w = csv.writer(resp)
-        w.writerow(["Reference", "Patient", "Contact", "Service", "Doctor", "Schedule", "Status", "Source", "Purpose"])
+        w.writerow(["Reference", "Patient", "Contact", "Service", "Doctor", "Schedule", "Status", "Source", "Purpose", "Patient Classification"])
         for a in qs.select_related("patient", "service", "provider__user").order_by("start"):
-            w.writerow([a.reference, a.patient.full_name, a.patient.contact_number, a.service.name, a.provider.name,
-                        timezone.localtime(a.start).strftime("%Y-%m-%d %H:%M"), a.get_status_display(), a.get_source_display(), a.purpose])
+            w.writerow([a.reference, a.patient.full_name, a.patient.contact_number, a.service.name, a.doctor_label,
+                        timezone.localtime(a.start).strftime("%Y-%m-%d %H:%M"), a.get_status_display(), a.get_source_display(), a.purpose, a.get_patient_group_display()])
         return resp
 
     labels = dict(Appointment.STATUS_CHOICES)
@@ -481,4 +576,6 @@ def reports(request):
         "start": start, "end": end, "total": qs.count(),
         "by_status": [(labels[v], status_counts.get(v, 0), v) for v, _ in Appointment.STATUS_CHOICES],
         "by_service": list(qs.values_list("service__name").annotate(n=Count("id")).order_by("-n")),
-        "by_doctor": by_doctor, "can_export": user.is_front_desk})
+        "by_doctor": by_doctor, "can_export": user.is_front_desk,
+        "by_patient_group": [(g.label, classifications.get(g, 0)) for g in Appointment.PatientGroup],
+        **group_filter})

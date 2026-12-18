@@ -4,7 +4,7 @@ from datetime import date
 from django import forms
 
 from accounts.forms import BootstrapMixin
-from .models import (AppointmentPurpose, Patient, PatientContact, Provider, Service, ServiceCategory, TimeOff,
+from .models import (Appointment, AppointmentPurpose, Patient, PatientContact, Provider, Service, ServiceCategory, TimeOff,
                      WorkingHours, normalize_phone, patients_with_number)
 
 DATE_FORMAT = "%Y-%m-%d"
@@ -42,17 +42,24 @@ class PatientDetailsForm(BootstrapMixin, forms.Form):
     middle_name = forms.CharField(max_length=80, required=False)
     last_name = forms.CharField(max_length=80)
     contact_number = forms.CharField(label="Contact number", widget=phone_widget(), validators=[validate_ph_mobile],
-                                     help_text="11 digits, starting with 09. Used to check your appointment status later.")
+                                     help_text="11 digits, starting with 09. Used to contact you about your appointment or recover a lost reference code.")
     email = forms.EmailField(required=False, label="Email")
     sex = forms.ChoiceField(choices=[("", "Select...")] + Patient.SEX_CHOICES)
     birth_date = forms.DateField(widget=dob_widget(), label="Date of birth", input_formats=[DATE_FORMAT])
     address = forms.CharField(max_length=255)
+    patient_group = forms.ChoiceField(
+        label="Patient Classification",
+        choices=[("", "Select a Classification"),
+                 (Appointment.PatientGroup.PWUD, "PWUD (People Who Use Drugs)"),
+                 (Appointment.PatientGroup.NON_PWUD, "Non-PWUD")],
+    )
+    privacy_consent = forms.BooleanField()
     purpose = forms.ChoiceField(label="Purpose of appointment")
     notes = forms.CharField(widget=forms.Textarea(attrs={"rows": 3}), required=False, label="Notes for staff")
     layout = [["first_name", "middle_name", "last_name"], ["contact_number", "email"], ["sex", "birth_date"],
-              ["address"], ["purpose"], ["notes"]]
+              ["address"], ["patient_group", "purpose"], ["notes"]]
 
-    def __init__(self, *a, **kw):
+    def __init__(self, *a, staff=False, **kw):
         super().__init__(*a, **kw)
         names = list(AppointmentPurpose.objects.filter(is_active=True).values_list("name", flat=True))
         current = (self.initial or {}).get("purpose")
@@ -60,6 +67,10 @@ class PatientDetailsForm(BootstrapMixin, forms.Form):
             names.append(current)
         self.fields["purpose"].choices = [("", "Select a purpose...")] + [(n, n) for n in names]
         self._style()
+        self.fields["privacy_consent"].label = (
+            "I confirm that the patient received this notice and consented to the use of their information for this appointment."
+            if staff else "I have read the privacy notice and consent to the use of my information for this appointment."
+        )
 
     def clean_birth_date(self):
         v = self.cleaned_data["birth_date"]
@@ -76,21 +87,18 @@ class PatientDetailsForm(BootstrapMixin, forms.Form):
 
 
 class StatusCheckForm(BootstrapMixin, forms.Form):
-    reference = forms.CharField(max_length=20, label="Reference code", help_text="Example: ABI-261210-0001")
+    reference = forms.CharField(
+        max_length=64, label="Appointment Reference Code",
+        help_text="Enter the reference from your booking confirmation or slip.",
+        widget=forms.TextInput(attrs={"autocomplete": "off", "spellcheck": "false"}),
+    )
 
     def __init__(self, *a, **kw):
         super().__init__(*a, **kw)
         self._style()
 
-
-class ContactVerifyForm(BootstrapMixin, forms.Form):
-    """Confirms who is asking before they can change or cancel an appointment."""
-    contact_number = forms.CharField(label="Contact number", widget=phone_widget(), validators=[validate_ph_mobile],
-                                     help_text="The number you used when booking.")
-
-    def __init__(self, *a, **kw):
-        super().__init__(*a, **kw)
-        self._style()
+    def clean_reference(self):
+        return "".join(self.cleaned_data["reference"].split()).upper()
 
 
 class FindReferenceForm(BootstrapMixin, forms.Form):

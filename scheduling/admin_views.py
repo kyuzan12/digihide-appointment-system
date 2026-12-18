@@ -22,12 +22,14 @@ class AdminOnly(RoleRequiredMixin):
 
 def _make(mdl, form, name, label, columns, order_by=None, plural=None):
     """Build list/create/edit views for a simple admin-managed model."""
-    base = f"{name}"
+    base = name
 
     class L(AdminOnly, ListView):
-        template_name = "sysadmin/list.html"
+        template_name = "sysadmin/providers.html" if mdl is Provider else "sysadmin/list.html"
         def get_queryset(self):
             qs = mdl.objects.all()
+            if mdl is Provider:
+                qs = qs.select_related("user").prefetch_related("services", "hours")
             return qs.order_by(*order_by) if order_by else qs
         def get_context_data(self, **kw):
             c = super().get_context_data(**kw)
@@ -68,8 +70,7 @@ svc_l, svc_c, svc_u = _make(Service, ServiceForm, "services", "Service",
 pur_l, pur_c, pur_u = _make(AppointmentPurpose, PurposeForm, "purposes", "Appointment Purpose",
                             [("name", "Purpose"), ("order", "Order"), ("is_active", "Active")])
 prov_l, prov_c, prov_u = _make(Provider, ProviderForm, "providers", "Provider",
-                               [("name", "Provider"), ("service_names", "Services"), ("schedule_summary", "Schedule"), ("is_head", "Head Doctor"),
-                                ("is_active", "Active")])
+                               [])
 faq_l, faq_c, faq_u = _make(FAQ, FAQForm, "faqs", "FAQ Item",
                             [("question", "Question"), ("order", "Order"), ("is_active", "Active")])
 

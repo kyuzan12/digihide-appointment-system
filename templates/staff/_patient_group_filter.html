@@ -1,0 +1,6 @@
+<select class="form-select" name="patient_group" aria-label="Patient Classification">
+  <option value="">All Classifications</option>
+  {% for value, group in patient_groups %}
+    <option value="{{ value }}"{% if patient_group == value %} selected{% endif %}>{{ group.label }}</option>
+  {% endfor %}
+</select>

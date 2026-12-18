@@ -7,7 +7,7 @@
   <title>{% block title %}DigiHIDE Appointment System{% endblock %}</title>
   <link rel="stylesheet" href="{% static 'vendor/bootstrap.min.css' %}">
   <link rel="stylesheet" href="{% static 'vendor/flatpickr.min.css' %}">
-  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+  <link rel="stylesheet" href="{% static 'css/app.css' %}?v=5">
   {% block extra_head %}{% endblock %}
 </head>
 <body hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
@@ -15,7 +15,14 @@
   <header class="public-bar">
     <div class="container d-flex justify-content-between align-items-center py-2">
       <a class="brand" href="{% url 'home' %}">DigiHIDE</a>
-      <a class="btn btn-outline-primary btn-sm" href="{% url 'accounts:login' %}">Staff Log in</a>
+      {% if user.is_authenticated %}
+      <form method="post" action="{% url 'accounts:logout' %}">{% csrf_token %}
+        <input type="hidden" name="next" value="{% url 'accounts:login' %}">
+        <button class="btn btn-outline-primary btn-sm">Staff Log In</button>
+      </form>
+      {% else %}
+      <a class="btn btn-outline-primary btn-sm" href="{% url 'accounts:login' %}">Staff Log In</a>
+      {% endif %}
     </div>
   </header>
   <main class="container py-4">
@@ -28,7 +35,7 @@
   <script src="{% static 'vendor/bootstrap.bundle.min.js' %}"></script>
   <script src="{% static 'vendor/htmx.min.js' %}"></script>
   <script src="{% static 'vendor/flatpickr.min.js' %}"></script>
-  <script src="{% static 'js/app.js' %}"></script>
+  <script src="{% static 'js/app.js' %}?v=2"></script>
   {% block scripts %}{% endblock %}
 </body>
 </html>

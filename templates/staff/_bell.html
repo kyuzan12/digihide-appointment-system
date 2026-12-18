@@ -1,14 +1,20 @@
-<div class="dropdown bell {{ extra_class }}">
-  <button class="bell-btn" type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" data-bs-popper-config='{"strategy":"fixed"}' aria-label="Notifications" title="Notifications">
-    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
-    {% if unread_notifications %}<span class="bell-count">{{ unread_notifications }}</span>{% endif %}
+<div class="dropdown bell">
+  <button class="bell-btn" type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" data-bs-popper-config='{"strategy":"fixed"}' aria-expanded="false" aria-label="{% if has_unread_notifications %}Notifications, unread updates{% else %}Notifications{% endif %}">
+    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+    <span>Notifications</span>
+    {% if has_unread_notifications %}<span class="bell-indicator" aria-hidden="true"></span>{% endif %}
   </button>
   <div class="dropdown-menu dropdown-menu-end bell-menu p-0">
-    <div class="d-flex justify-content-between align-items-center px-3 py-2 border-bottom"><strong>Notifications</strong>
-      {% if unread_notifications %}<form method="post" action="{% url 'staff_notifications_read_all' %}">{% csrf_token %}<button class="btn btn-link btn-sm p-0" style="min-height:0">Mark All as Read</button></form>{% endif %}</div>
-    <div class="bell-list">
-      {% for n in bell_notifications %}<a class="notif-item {% if not n.is_read %}unread{% endif %}" href="{% url 'staff_notification_open' n.pk %}"><span class="dot"></span><span>{{ n.text }}<span class="d-block small text-muted fw-normal">{{ n.created_at|date:"M j, g:i A" }}</span></span></a>
-      {% empty %}<p class="text-muted text-center py-4 mb-0 small">No notifications yet.</p>{% endfor %}
+    <div class="section-heading bell-heading">
+      <strong>Recent Notifications</strong>
+      {% if has_unread_notifications %}<form method="post" action="{% url 'staff_notifications_read_all' %}">{% csrf_token %}
+        <button class="btn btn-link btn-sm p-0">Mark All as Read</button>
+      </form>{% endif %}
     </div>
+    <div class="bell-list">
+      {% for n in bell_notifications %}{% include "staff/_notification_item.html" %}{% empty %}
+      <p class="text-muted text-center py-3 mb-0 small">No notifications yet.</p>{% endfor %}
+    </div>
+    <div class="bell-footer"><a class="btn btn-sm btn-outline-secondary" href="{% url 'staff_notifications' %}">View All Notifications</a></div>
   </div>
 </div>

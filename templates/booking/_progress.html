@@ -3,13 +3,13 @@
   <ol class="stepper">
     {% if no_doctor %}
     <li class="step {% if step_no == 1 %}active{% elif step_no > 1 %}done{% endif %}"><span class="dot">1</span><span class="lbl">Service</span></li>
-    <li class="step {% if step_no == 3 %}active{% elif step_no > 3 %}done{% endif %}"><span class="dot">2</span><span class="lbl">Date &Amp; Time</span></li>
+    <li class="step {% if step_no == 3 %}active{% elif step_no > 3 %}done{% endif %}"><span class="dot">2</span><span class="lbl">Date &amp; Time</span></li>
     <li class="step {% if step_no == 4 %}active{% elif step_no > 4 %}done{% endif %}"><span class="dot">3</span><span class="lbl">Details</span></li>
     <li class="step {% if step_no == 5 %}active{% endif %}"><span class="dot">4</span><span class="lbl">Review</span></li>
     {% else %}
     <li class="step {% if step_no == 1 %}active{% elif step_no > 1 %}done{% endif %}"><span class="dot">1</span><span class="lbl">Service</span></li>
     <li class="step {% if step_no == 2 %}active{% elif step_no > 2 %}done{% endif %}"><span class="dot">2</span><span class="lbl">Doctor</span></li>
-    <li class="step {% if step_no == 3 %}active{% elif step_no > 3 %}done{% endif %}"><span class="dot">3</span><span class="lbl">Date &Amp; Time</span></li>
+    <li class="step {% if step_no == 3 %}active{% elif step_no > 3 %}done{% endif %}"><span class="dot">3</span><span class="lbl">Date &amp; Time</span></li>
     <li class="step {% if step_no == 4 %}active{% elif step_no > 4 %}done{% endif %}"><span class="dot">4</span><span class="lbl">Details</span></li>
     <li class="step {% if step_no == 5 %}active{% endif %}"><span class="dot">5</span><span class="lbl">Review</span></li>
     {% endif %}

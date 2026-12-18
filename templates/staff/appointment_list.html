@@ -1,20 +1,32 @@
 {% extends "base_staff.html" %}
 {% load ui %}
 {% block content %}
-<div class="page-head"><div><h1 class="page-title">{% if user.is_provider_role %}Appointments{% else %}Appointments{% endif %}</h1></div>
+<div class="page-head"><div><h1 class="page-title">Appointments</h1></div>
   {% if user.is_front_desk %}<div class="actions"><a class="btn btn-primary" href="{% url 'staff_book_service' %}">New Booking</a></div>{% endif %}</div>
 <form class="filter-bar row g-2" method="get">
-  <div class="col-md-4"><input class="form-control" name="q" value="{{ q }}" placeholder="Search reference or patient name"></div>
-  <div class="col-md-3"><select class="form-select" name="status"><option value="">All statuses</option>{% for v, l in statuses %}<option value="{{ v }}" {% if v == status %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
-  <div class="col-md-3"><input class="form-control js-date" name="date" value="{{ day }}" data-clearable="1" autocomplete="off" placeholder="Any date"></div>
+  <div class="col-md-3"><input class="form-control" name="q" value="{{ q }}" placeholder="Reference Code or Patient Name" aria-label="Reference Code or Patient Name"></div>
+  <div class="col-md-3"><select class="form-select" name="status"><option value="">All Statuses</option>{% for v, l in statuses %}<option value="{{ v }}" {% if v == status %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+  <div class="col-md-2"><input class="form-control js-date" name="date" value="{{ day }}" data-clearable="1" autocomplete="off" placeholder="Any date"></div>
+  <div class="col-md-2">{% include "staff/_patient_group_filter.html" %}</div>
   <div class="col-md-2"><button class="btn btn-primary w-100">Filter</button></div>
 </form>
-<div class="table-card"><div class="table-responsive"><table class="table align-middle">
-  <thead><tr><th>Reference</th><th>Patient</th><th>Service</th><th>Doctor</th><th>Schedule</th><th>Status</th><th class="text-end">Details</th></tr></thead>
-  {% for a in page %}<tr><td class="fw-medium code">{{ a.reference }}</td><td>{{ a.patient.full_name }}</td><td>{{ a.service.name }}</td><td>{{ a.doctor_label }}</td>
-    <td class="text-nowrap">{{ a.start|date:"M j, Y g:i A" }}</td><td><span class="badge bg-{{ a.status|badge }}">{{ a.get_status_display }}</span></td>
-    <td class="text-end">{% url 'staff_appointment_detail' a.pk as u %}{% include "partials/view_btn.html" with url=u %}</td></tr>
-  {% empty %}<tr><td colspan="7" class="text-muted py-4 text-center">No appointments found.</td></tr>{% endfor %}
+<div class="table-card"><div class="table-responsive"><table class="table staff-data-table appointment-table">
+  <thead><tr><th scope="col">Appointment</th><th scope="col">Service</th><th scope="col">Schedule</th><th scope="col">Status</th><th scope="col" class="text-end">Actions</th></tr></thead>
+  <tbody>
+  {% for a in page %}
+  <tr{% if a.needs_rescheduling %} class="request-priority-row"{% endif %}>
+    <th scope="row">{{ a.patient.full_name }}
+      <span class="table-meta"><span class="code">{{ a.reference }}</span> &middot; {{ a.get_patient_group_display }}</span>
+    </th>
+    <td>{{ a.service.name }}<span class="table-meta">{{ a.doctor_label }}</span></td>
+    <td class="text-nowrap">{{ a.start|date:"M j, Y" }}<span class="table-meta">{{ a.start|time:"g:i A" }}</span></td>
+    <td><span class="badge bg-{{ a.status|badge }}">{{ a.get_status_display }}</span>
+      {% if a.needs_rescheduling %}<span class="table-meta request-text">Reschedule Requested</span>{% endif %}
+    </td>
+    <td class="text-end">{% url 'staff_appointment_detail' a.pk as u %}{% include "partials/view_btn.html" with url=u %}</td>
+  </tr>
+  {% empty %}<tr><td colspan="5" class="text-muted py-4 text-center">No appointments found.</td></tr>{% endfor %}
+  </tbody>
 </table></div></div>
 <div class="mt-3">{% include "partials/pager.html" %}</div>
 {% endblock %}

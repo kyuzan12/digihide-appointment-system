@@ -10,34 +10,36 @@
   <div class="col-6 col-lg-3"><div class="stat"><div class="label">Active Services</div><div class="value">{{ active_services }}</div></div></div>
   <div class="col-6 col-lg-3"><div class="stat"><div class="label">Providers</div><div class="value">{{ providers }}</div></div></div>
 </div>
-<div class="panel" style="max-width:420px"><h2 class="panel-title">Appointments by Status</h2>
+<div class="row g-3"><div class="col-lg-5"><div class="panel h-100"><h2 class="panel-title">Appointments by Status</h2>
   {% for label, n in by_status %}<div class="row-card px-0 py-2">{{ label }}<span class="badge bg-secondary">{{ n }}</span></div>{% endfor %}
-  <p class="text-muted small mt-3 mb-0">System usage only. Patient details are not shown to the System Admin.</p></div>
+  <p class="text-muted small mt-3 mb-0">System usage only. Patient details are not shown to the System Admin.</p></div></div>
+<div class="col-lg-7"><section class="panel h-100">
+  <div class="table-responsive"><table class="table align-middle mb-0">
+    <thead><tr><th scope="col">Patient Classification</th><th scope="col">Today's Schedule</th><th scope="col">Upcoming Appointments</th></tr></thead>
+    <tbody>{% for label, counts in schedule_counts %}
+      <tr><th scope="row">{{ label }}</th><td>{{ counts.today|default:"0" }}</td><td>{{ counts.upcoming|default:"0" }}</td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+</section></div></div>
 {% else %}
-<div class="row g-3 mb-4">
-  <div class="col-6 col-lg-3"><div class="stat"><div class="label">Today's Appointments</div><div class="value">{{ today_count }}</div></div></div>
-  <div class="col-6 col-lg-3"><div class="stat"><div class="label">Pending Review</div><div class="value">{{ pending_count }}</div></div></div>
-  <div class="col-6 col-lg-3"><div class="stat"><div class="label">Approved Today</div><div class="value">{{ approved_today }}</div></div></div>
-  <div class="col-6 col-lg-3"><div class="stat"><div class="label">{% if user.is_front_desk %}Patients{% else %}Patients{% endif %}</div><div class="value">{{ patients_count }}</div></div></div>
+<div class="row g-3 mb-4" aria-label="Appointment Summary">
+  <div class="col-6 col-lg-3"><div class="stat stat-schedule"><div class="label">Today's Appointments</div><div class="value">{{ today_count }}</div></div></div>
+  <div class="col-6 col-lg-3"><a class="stat stat-pending stat-link" href="{% url 'staff_appointments' %}?status=pending">
+    <span class="label">Pending Approval</span><span class="value">{{ pending_count }}</span>
+    <span class="stat-link-text">View Appointments <span aria-hidden="true">&rarr;</span></span>
+  </a></div>
+  <div class="col-6 col-lg-3"><div class="stat stat-approved"><div class="label">Approved Today</div><div class="value">{{ approved_today }}</div></div></div>
+  <div class="col-6 col-lg-3"><div class="stat stat-patients"><div class="label">Patients</div><div class="value">{{ patients_count }}</div></div></div>
 </div>
-<div class="row g-3">
-  <div class="col-lg-6"><div class="panel p-0 h-100"><h2 class="panel-title px-3 pt-3 mb-0">Today's Schedule</h2>
-    {% for a in todays %}<div class="row-card"><span>{{ a.start|time:"g:i A" }} &middot; {{ a.patient.full_name }} <span class="badge bg-{{ a.status|badge }}">{{ a.get_status_display }}</span></span>{% url 'staff_appointment_detail' a.pk as u %}{% include "partials/view_btn.html" with url=u %}</div>
-    {% empty %}<p class="text-muted px-3 py-3 mb-0">Nothing scheduled today.</p>{% endfor %}</div></div>
-  {% if user.is_front_desk %}
-  <div class="col-lg-6"><div class="panel p-0 h-100"><h2 class="panel-title px-3 pt-3 mb-0">Needs Review (Pending)</h2>
-    {% for a in needs_review %}<div class="row-card"><span>{{ a.reference }} &middot; {{ a.patient.full_name }}<br><small class="text-muted">{{ a.start|date:"M j, g:i A" }}</small></span>{% url 'staff_appointment_detail' a.pk as u %}{% include "partials/view_btn.html" with url=u %}</div>
-    {% empty %}<p class="text-muted px-3 py-3 mb-0">No pending requests.</p>{% endfor %}</div></div>
-  {% else %}
-  <div class="col-lg-6"><div class="panel p-0 h-100"><h2 class="panel-title px-3 pt-3 mb-0">Upcoming Appointments</h2>
-    {% for a in upcoming %}<div class="row-card"><span>{{ a.start|date:"D, M j" }} &middot; {{ a.start|time:"g:i A" }}<br><small class="text-muted">{{ a.patient.full_name }} &middot; {{ a.service.name }}</small></span>
-      <span class="d-flex align-items-center gap-2"><span class="badge bg-{{ a.status|badge }}">{{ a.get_status_display }}</span>{% url 'staff_appointment_detail' a.pk as u %}{% include "partials/view_btn.html" with url=u %}</span></div>
-    {% empty %}<p class="text-muted px-3 py-3 mb-0">No upcoming appointments.</p>{% endfor %}</div></div>
+<div class="dashboard-sections">
+  {% if user.is_front_desk and requests %}
+    {% include "staff/_dashboard_requests.html" with heading="Requests to Change Appointments" %}
   {% endif %}
-  <div class="col-12"><div class="panel p-0"><div class="d-flex justify-content-between px-3 pt-3"><h2 class="panel-title mb-0">{% if user.is_front_desk %}Requests Waiting for You{% else %}Requests to the Front Desk{% endif %}</h2><a href="{% url 'staff_requests' %}" class="small">See all</a></div>
-    {% for r in requests %}<div class="row-card"><span><strong>{{ r.get_kind_display }}</strong> &middot; {{ r.appointment.reference }} &middot; {{ r.appointment.patient.full_name }}{% if user.is_front_desk %} &middot; from {{ r.requester_label }}{% endif %}<br><small class="text-muted">{% if r.requested_start %}Wants {{ r.requested_start|date:"M j, g:i A" }}. {% endif %}{{ r.reason|truncatechars:90 }}</small></span>
-      <span class="d-flex align-items-center gap-2"><span class="badge {% if r.status == 'open' %}bg-warning text-dark{% elif r.status == 'approved' %}bg-success{% elif r.status == 'declined' %}bg-danger{% else %}bg-secondary{% endif %}">{{ r.get_status_display }}</span>{% url 'staff_appointment_detail' r.appointment_id as u %}{% include "partials/view_btn.html" with url=u %}</span></div>
-    {% empty %}<p class="text-muted px-3 py-3 mb-0">Nothing here.</p>{% endfor %}</div></div>
+  {% include "staff/_dashboard_schedule.html" with heading="Today's Schedule" groups=today_groups today_only=True %}
+  {% include "staff/_dashboard_schedule.html" with heading="Upcoming Appointments" groups=upcoming_groups %}
+  {% if user.is_provider_role and requests %}
+    {% include "staff/_dashboard_requests.html" with heading="Requests to the Front Desk" %}
+  {% endif %}
 </div>
 {% endif %}
 {% endblock %}

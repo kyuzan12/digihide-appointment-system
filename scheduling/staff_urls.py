@@ -14,6 +14,7 @@ urlpatterns = [
     path("requests/", v.requests_list, name="staff_requests"),
     path("requests/<int:pk>/approve/", v.request_approve, name="staff_request_approve"),
     path("requests/<int:pk>/decline/", v.request_decline, name="staff_request_decline"),
+    path("notifications/", v.notifications, name="staff_notifications"),
     path("notifications/read-all/", v.notifications_read_all, name="staff_notifications_read_all"),
     path("notifications/<int:pk>/", v.notification_open, name="staff_notification_open"),
     path("patients/<int:pk>/contacts/add/", v.patient_contact_add, name="staff_patient_contact_add"),

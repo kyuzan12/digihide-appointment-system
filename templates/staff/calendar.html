@@ -2,31 +2,34 @@
 {% load ui %}
 {% block content %}
 <div class="page-head">
-  <div><h1 class="page-title">{% if user.is_provider_role %}Calendar{% else %}Calendar{% endif %}</h1><div class="page-sub">{{ nav.label }}. Click a day to see its schedule.</div></div>
+  <div><h1 class="page-title">Calendar</h1><div class="page-sub">{{ nav.label }}. Click a day to see its schedule.</div></div>
   <div class="actions">
     <div class="btn-group">
-      <a class="btn btn-sm {% if view == 'month' %}btn-primary{% else %}btn-outline-primary{% endif %}" href="?view=month&month={{ month_value }}&provider={{ prov }}">Month</a>
-      <a class="btn btn-sm {% if view == 'week' %}btn-primary{% else %}btn-outline-primary{% endif %}" href="?view=week&start={{ week_start }}&provider={{ prov }}">Week</a>
+      <a class="btn btn-sm {% if view == 'month' %}btn-primary{% else %}btn-outline-primary{% endif %}" href="?view=month&amp;month={{ month_value }}&amp;provider={{ prov|urlencode }}&amp;patient_group={{ patient_group|urlencode }}">Month</a>
+      <a class="btn btn-sm {% if view == 'week' %}btn-primary{% else %}btn-outline-primary{% endif %}" href="?view=week&amp;start={{ week_start }}&amp;provider={{ prov|urlencode }}&amp;patient_group={{ patient_group|urlencode }}">Week</a>
     </div>
     <div class="btn-group">
-      <a class="btn btn-sm btn-outline-secondary" href="?view={{ view }}&{{ nav.param }}={{ nav.prev }}&provider={{ prov }}" aria-label="Previous">&Larr;</a>
-      <a class="btn btn-sm btn-outline-secondary" href="?view={{ view }}&{{ nav.param }}={{ nav.today }}&provider={{ prov }}">Today</a>
-      <a class="btn btn-sm btn-outline-secondary" href="?view={{ view }}&{{ nav.param }}={{ nav.next }}&provider={{ prov }}" aria-label="Next">&Rarr;</a>
+      <a class="btn btn-sm btn-outline-secondary" href="?view={{ view }}&amp;{{ nav.param }}={{ nav.prev }}&amp;provider={{ prov|urlencode }}&amp;patient_group={{ patient_group|urlencode }}" aria-label="Previous">&larr;</a>
+      <a class="btn btn-sm btn-outline-secondary" href="?view={{ view }}&amp;{{ nav.param }}={{ nav.today }}&amp;provider={{ prov|urlencode }}&amp;patient_group={{ patient_group|urlencode }}">Today</a>
+      <a class="btn btn-sm btn-outline-secondary" href="?view={{ view }}&amp;{{ nav.param }}={{ nav.next }}&amp;provider={{ prov|urlencode }}&amp;patient_group={{ patient_group|urlencode }}" aria-label="Next">&rarr;</a>
     </div>
   </div>
 </div>
-{% if providers %}<form method="get" class="mb-3"><input type="hidden" name="view" value="{{ view }}">{% if view == 'month' %}<input type="hidden" name="month" value="{{ month_value }}">{% else %}<input type="hidden" name="start" value="{{ week_start }}">{% endif %}
-  <select class="form-select w-auto" name="provider" onchange="this.form.submit()"><option value="">All doctors</option>{% for p in providers %}<option value="{{ p.pk }}" {% if prov == p.pk|stringformat:"s" %}selected{% endif %}>{{ p.name }}</option>{% endfor %}</select></form>{% endif %}
-<div class="table-card"><div class="table-responsive"><table class="table cal {% if view == 'week' %}cal-week{% endif %}">
+<form method="get" class="mb-3 d-flex flex-wrap gap-2"><input type="hidden" name="view" value="{{ view }}">{% if view == 'month' %}<input type="hidden" name="month" value="{{ month_value }}">{% else %}<input type="hidden" name="start" value="{{ week_start }}">{% endif %}
+  {% if providers %}<select class="form-select w-auto" name="provider"><option value="">All Doctors</option>{% for p in providers %}<option value="{{ p.pk }}" {% if prov == p.pk|stringformat:"s" %}selected{% endif %}>{{ p.name }}</option>{% endfor %}</select>{% endif %}
+  <div>{% include "staff/_patient_group_filter.html" %}</div><button class="btn btn-primary">Filter</button>
+</form>
+<div class="table-card"><div class="table-responsive calendar-scroll"><table class="table cal {% if view == 'week' %}cal-week{% endif %}">
   <thead><tr>{% for w in weekdays %}<th>{{ w }}</th>{% endfor %}</tr></thead>
   <tbody>{% for week in weeks %}<tr>{% for c in week %}
     <td class="{% if not c.in_month and view == 'month' %}out{% endif %} {% if c.is_today %}today{% endif %}">
-      <a class="cal-cell" href="{% url 'staff_calendar_day' %}?day={{ c.date|date:'Y-m-d' }}&provider={{ prov }}"
-         hx-get="{% url 'staff_calendar_day' %}?day={{ c.date|date:'Y-m-d' }}&provider={{ prov }}" hx-target="#dayPanelBody"
-         data-bs-toggle="offcanvas" data-bs-target="#dayPanel" aria-label="{{ c.date|date:'F j' }}">
+      <a class="cal-cell" href="{% url 'staff_calendar_day' %}?day={{ c.date|date:'Y-m-d' }}&amp;provider={{ prov|urlencode }}&amp;patient_group={{ patient_group|urlencode }}"
+         hx-get="{% url 'staff_calendar_day' %}?day={{ c.date|date:'Y-m-d' }}&amp;provider={{ prov|urlencode }}&amp;patient_group={{ patient_group|urlencode }}" hx-target="#dayPanelBody"
+         data-bs-toggle="offcanvas" data-bs-target="#dayPanel" aria-label="{{ c.date|date:'F j' }}, {{ c.count }} appointment{{ c.count|pluralize }}">
         <span class="daynum">{{ c.date.day }}</span>
-        {% for a in c.appts %}<span class="chip chip-{{ a.status }}">{{ a.start|time:"g:i A" }} {{ a.patient.last_name }}</span>{% endfor %}
-        {% if c.more %}<span class="small text-muted">+{{ c.more }} more</span>{% endif %}
+        {% if c.count %}<span class="calendar-day-count" aria-hidden="true">{{ c.count }}</span>{% endif %}
+        {% for a in c.appts %}<span class="chip chip-{{ a.status }}">{{ a.start|time:"g:i A" }} &middot; {{ a.patient.last_name }}</span>{% endfor %}
+        {% if c.more %}<span class="small text-muted calendar-more">+{{ c.more }} more</span>{% endif %}
       </a></td>{% endfor %}</tr>{% endfor %}</tbody>
 </table></div></div>
 <div class="offcanvas offcanvas-end" tabindex="-1" id="dayPanel" aria-labelledby="dayPanelTitle">

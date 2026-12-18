@@ -1,0 +1,8 @@
+<a class="notif-item{% if not n.is_read %} unread{% endif %}" href="{% url 'staff_notification_open' n.pk %}">
+  <span class="dot" aria-hidden="true"></span>
+  <span class="notif-content">
+    {% if not n.is_read %}<span class="visually-hidden">Unread. </span>{% endif %}
+    <span class="notif-message">{{ n.text }}</span>
+    <time class="notif-time" datetime="{{ n.created_at|date:'c' }}">{{ n.created_at|date:"M j, Y g:i A" }}</time>
+  </span>
+</a>

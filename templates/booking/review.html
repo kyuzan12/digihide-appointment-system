@@ -16,6 +16,7 @@
     <button type="button" class="btn btn-sm btn-outline-primary" hx-get="{{ edit_urls.details }}" hx-target="#editModalBody" data-bs-toggle="modal" data-bs-target="#editModal">Edit</button></div>
   <p class="mb-0">{{ d.first_name }} {{ d.middle_name }} {{ d.last_name }}<br>{{ d.contact_number }}{% if d.email %} &middot; {{ d.email }}{% endif %}<br>
      {{ d.sex|title }} &middot; Born {{ d.birth_date|date:"F j, Y" }}<br>{{ d.address }}<br>
+     <strong>Patient Classification:</strong> {{ patient_group_label }}<br>
      <strong>Purpose:</strong> {{ d.purpose }}{% if d.notes %}<br><span class="text-muted">{{ d.notes }}</span>{% endif %}</p>
 </div>
 <form method="post">{% csrf_token %}<button class="btn btn-primary btn-lg w-100">Submit Appointment</button></form>

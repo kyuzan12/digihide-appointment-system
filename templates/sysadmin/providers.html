@@ -1,0 +1,23 @@
+{% extends "base_staff.html" %}
+{% block content %}
+<div class="page-head">
+  <h1 class="page-title">Providers</h1>
+  <div class="actions"><a class="btn btn-primary" href="{% url new_url %}">Add Provider</a></div>
+</div>
+<div class="table-card"><div class="table-responsive"><table class="table provider-table staff-data-table">
+  <thead><tr>
+    <th scope="col">Provider</th><th scope="col" class="provider-hours">Weekly Schedule</th>
+    <th scope="col" class="provider-services">Services</th><th scope="col">Status</th>
+    <th scope="col" class="text-end">Actions</th>
+  </tr></thead>
+  <tbody>{% for provider in object_list %}
+  <tr>
+    <th scope="row">{{ provider.name }}{% if provider.is_head %}<span class="table-meta">Head Doctor</span>{% endif %}</th>
+    <td>{% include "sysadmin/_schedule_blocks.html" %}</td>
+    <td>{% include "sysadmin/_provider_services.html" %}</td>
+    <td><span class="badge {% if provider.is_active %}provider-active{% else %}provider-inactive{% endif %}">{{ provider.is_active|yesno:"Active,Inactive" }}</span></td>
+    <td class="text-end"><a class="btn btn-sm btn-outline-secondary" href="{% url edit_url provider.pk %}" aria-label="Edit {{ provider.name }}">Edit</a></td>
+  </tr>
+  {% empty %}<tr><td colspan="5" class="text-muted py-4 text-center">No providers found.</td></tr>{% endfor %}</tbody>
+</table></div></div>
+{% endblock %}

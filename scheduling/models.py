@@ -1,4 +1,6 @@
+from base64 import b32encode
 from datetime import time
+from secrets import token_bytes
 
 from django.conf import settings
 from django.db import models
@@ -79,7 +81,7 @@ class Provider(models.Model):
         return (parts[0][0] + (parts[-1][0] if len(parts) > 1 else "")).upper()
 
     @property
-    def schedule_summary(self):
+    def schedule_blocks(self):
         """e.g. 'Mon, Wed, Fri · 8:00 AM–11:00 AM' (days with the same hours are grouped)."""
         names = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
         fmt = lambda t: t.strftime("%I:%M %p").lstrip("0")
@@ -92,7 +94,11 @@ class Provider(models.Model):
             if len(ds) >= 5 and ds == list(range(ds[0], ds[-1] + 1)):
                 return f"{names[ds[0]]}–{names[ds[-1]]}"
             return ", ".join(names[d] for d in ds)
-        return "; ".join(f"{days(d)} · {fmt(s)}–{fmt(e)}" for (s, e), d in sorted(groups.items(), key=lambda kv: min(kv[1])))
+        return [f"{days(d)} · {fmt(s)}–{fmt(e)}" for (s, e), d in sorted(groups.items(), key=lambda kv: min(kv[1]))]
+
+    @property
+    def schedule_summary(self):
+        return "; ".join(self.schedule_blocks)
 
     def __str__(self):
         return self.name
@@ -166,11 +172,6 @@ class Patient(models.Model):
         parts = [self.first_name, self.middle_name, self.last_name]
         return " ".join(p for p in parts if p)
 
-    @property
-    def masked_name(self):
-        """'Jenard Casuga' -> 'J***** C*****' (shown before the person confirms their contact number)."""
-        return " ".join(w[0] + "*" * (len(w) - 1) for w in [self.first_name, self.last_name] if w)
-
     def possible_duplicates(self):
         """Other records with the same name and birth date (usually the same person with another contact number)."""
         return Patient.objects.filter(first_name__iexact=self.first_name, last_name__iexact=self.last_name,
@@ -197,7 +198,16 @@ def patients_with_number(normalized):
     return Patient.objects.filter(Q(contact_normalized=normalized) | Q(extra_contacts__normalized=normalized)).distinct()
 
 
+def new_public_reference():
+    return b32encode(token_bytes(16)).decode("ascii").rstrip("=")
+
+
 class Appointment(models.Model):
+    class PatientGroup(models.TextChoices):
+        PWUD = "pwud", "PWUD"
+        NON_PWUD = "non_pwud", "Non-PWUD"
+        UNRECORDED = "", "Unrecorded"
+
     PENDING, APPROVED, RESCHEDULED = "pending", "approved", "rescheduled"
     CANCELLED, COMPLETED, NO_SHOW = "cancelled", "completed", "no_show"
     STATUS_CHOICES = [
@@ -205,13 +215,17 @@ class Appointment(models.Model):
         (CANCELLED, "Cancelled"), (COMPLETED, "Completed"), (NO_SHOW, "No-Show"),
     ]
     ACTIVE_STATUSES = [PENDING, APPROVED, RESCHEDULED]   # these occupy a time slot
-    SOURCE_CHOICES = [("online", "Online booking"), ("staff", "Booked by staff")]
+    SOURCE_CHOICES = [("online", "Online Booking"), ("staff", "Booked by Staff")]
 
     reference = models.CharField(max_length=20, unique=True, editable=False)
+    public_reference = models.CharField(max_length=26, unique=True, editable=False, default=new_public_reference)
     patient = models.ForeignKey(Patient, on_delete=models.PROTECT, related_name="appointments")
     service = models.ForeignKey(Service, on_delete=models.PROTECT, related_name="appointments")
     provider = models.ForeignKey(Provider, null=True, blank=True, on_delete=models.PROTECT, related_name="appointments")
     start = models.DateTimeField(db_index=True)
+    patient_group = models.CharField(max_length=8, choices=PatientGroup.choices, blank=True,
+                                     default=PatientGroup.UNRECORDED, db_index=True)
+    privacy_consent_at = models.DateTimeField(null=True, blank=True)
     purpose = models.CharField(max_length=200)
     notes = models.TextField(blank=True)
     status = models.CharField(max_length=15, choices=STATUS_CHOICES, default=PENDING, db_index=True)
@@ -306,9 +320,13 @@ class ChangeRequest(models.Model):
     def is_open(self):
         return self.status == self.OPEN
 
+    @property
+    def needs_rescheduling(self):
+        return self.is_open and self.kind == self.RESCHEDULE
+
 
 class Notification(models.Model):
-    """In-app alert for a staff member: shows as an unread count until it is opened."""
+    """An in-app update for one staff member with a read state."""
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="notifications")
     text = models.CharField(max_length=200)
     url = models.CharField(max_length=200, blank=True)

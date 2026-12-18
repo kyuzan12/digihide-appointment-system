@@ -1,6 +1,6 @@
-<label class="form-label fw-medium" for="date">Date<span class="req" title="Required">*</span></label>
+<label class="form-label fw-medium" for="date">{{ date_label|default:"Date" }}<span class="req" title="Required">*</span></label>
 <input class="form-control js-date" id="date" name="date" value="{{ initial_date }}" autocomplete="off"
        data-min="{{ min_date }}" data-max="{{ max_date }}" {% if enabled_json %}data-enable="{{ enabled_json }}"{% else %}data-no-weekends="1"{% endif %}
        placeholder="Click to choose a date"
-       hx-get="{{ slots_url }}" hx-trigger="change" hx-target="{{ slots_target|default:'#slots' }}">
+       hx-get="{{ slots_url }}" hx-trigger="change" hx-target="{{ slots_target|default:'#slots' }}"{% if include_input %} hx-include="{{ include_input }}"{% endif %}>
 <div class="form-text">{% if no_dates %}<span class="text-danger">No dates are available right now. Please try another doctor or service.</span>{% else %}Only dates that have available times can be chosen.{% endif %}</div>
